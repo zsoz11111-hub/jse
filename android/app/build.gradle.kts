@@ -2,6 +2,12 @@ plugins {
     id("com.android.application")
 }
 
+// 서명 키 암호·별칭은 저장소에 두지 않고 GitHub Secrets 에서 환경 변수로 넘겨받습니다.
+fun envOr(name: String, fallback: String = ""): String {
+    val v = System.getenv(name)
+    return if (v.isNullOrBlank()) fallback else v
+}
+
 android {
     namespace = "kr.jse.app"
     compileSdk = 34
@@ -14,18 +20,23 @@ android {
         versionName = "1.10"
     }
 
-    // 업데이트가 덮어쓰기로 설치되도록 항상 같은 서명 키를 씁니다 (키는 워크플로가 android/signing 에서 꺼내 둡니다)
+    // 업데이트가 덮어쓰기로 설치되도록 항상 같은 서명 키를 씁니다.
+    // 키는 워크플로가 GitHub Secrets(JSE_KEYSTORE_B64)에서 풀어 android/app/jse.keystore 로 둡니다.
+    // 암호와 별칭도 Secrets(JSE_KEYSTORE_PASSWORD / JSE_KEY_ALIAS / JSE_KEY_PASSWORD)에서 옵니다.
     signingConfigs {
-        create("jse") {
-            storeFile = file("jse.keystore")
-            storePassword = "jse-app-2026"
-            keyAlias = "jse"
-            keyPassword = "jse-app-2026"
+        val keystoreFile = file("jse.keystore")
+        if (keystoreFile.exists()) {
+            create("jse") {
+                storeFile = keystoreFile
+                storePassword = envOr("JSE_KEYSTORE_PASSWORD")
+                keyAlias = envOr("JSE_KEY_ALIAS", "jse")
+                keyPassword = envOr("JSE_KEY_PASSWORD", envOr("JSE_KEYSTORE_PASSWORD"))
+            }
         }
     }
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("jse")
+            signingConfigs.findByName("jse")?.let { signingConfig = it }
         }
     }
 

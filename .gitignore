@@ -1,2 +1,5 @@
 # 서명 키 파일은 저장소에 넣지 않습니다 (현재는 워크플로가 만든 파일만 사용).
 android/app/jse.keystore
+
+# 서명 키 파일은 저장소에 넣지 않습니다 (워크플로가 Secrets 에서 풀어 android/app/jse.keystore 로 둡니다).
+android/signing/
