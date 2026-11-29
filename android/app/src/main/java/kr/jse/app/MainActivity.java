@@ -21,6 +21,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -151,6 +153,8 @@ public class MainActivity extends Activity {
         if (requestCode != CALENDAR_PERMISSION_REQUEST) return;
         if (hasCalendarPermission()) {
             runCalendarSync();
+            // 권한을 막 받은 경우: 폰 캘린더(Gmail) 읽기를 이어서 다시 시도합니다.
+            web.evaluateJavascript("window.__onDeviceCalendarRetry&&window.__onDeviceCalendarRetry()", null);
             Toast.makeText(this, "앱 일정이 폰 캘린더 '가계부 일정'에 자동으로 등록됩니다.", Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(this, "캘린더 권한이 없어 일정 자동 등록을 할 수 없습니다.", Toast.LENGTH_LONG).show();
@@ -230,6 +234,36 @@ public class MainActivity extends Activity {
                     calendarPermissionAsked = true;
                     requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, CALENDAR_PERMISSION_REQUEST);
                 }
+            });
+        }
+
+        /** 가져오는 폰 캘린더 목록(JSON) — 설정 화면 표시용 */
+        @JavascriptInterface
+        public String deviceCalendars() {
+            if (!hasCalendarPermission()) return "[]";
+            return CalendarRead.calendars(MainActivity.this);
+        }
+
+        /**
+         * 폰 캘린더(xsox123@gmail.com)의 일정을 읽어 window.__onDeviceCalendar(JSON) 으로 돌려줍니다.
+         * 큰 캘린더에서는 조회가 몇 초 걸릴 수 있어 백그라운드 스레드에서 읽습니다.
+         */
+        @JavascriptInterface
+        public void requestDeviceCalendar(long from, long to) {
+            runOnUiThread(() -> {
+                if (!hasCalendarPermission()) {
+                    if (!calendarPermissionAsked) {
+                        calendarPermissionAsked = true;
+                        requestPermissions(new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}, CALENDAR_PERMISSION_REQUEST);
+                    }
+                    return; // 허용되면 onRequestPermissionsResult 에서 다시 읽습니다.
+                }
+                new Thread(() -> {
+                    String json = CalendarRead.read(MainActivity.this, from, to);
+                    String script = "window.__onDeviceCalendar&&window.__onDeviceCalendar("
+                            + JSONObject.quote(json) + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(script, null));
+                }).start();
             });
         }
 

@@ -1,4 +1,4 @@
--- 우리 둘 통합 설정 (V18: 로그인 보안 + 휴지통)
+-- 우리 둘 통합 설정 (V19: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기)
 -- setup_v4 / v5 / v7 을 대체합니다. 여러 번 실행해도 기존 데이터는 그대로 유지됩니다.
 -- 가계부 앱이 쓰는 테이블 7개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
 -- 실행 전: Authentication > Users 에서 공용 계정을 만들고, 새 가입 허용을 꺼두세요.
@@ -154,5 +154,23 @@ begin
 end $$;
 revoke all on function public.nfc_parking(text,text,text) from public;
 grant execute on function public.nfc_parking(text,text,text) to anon, authenticated;
+
+-- 6) 폰 캘린더 일정 가져오기 (docs/setup_v9.sql 과 같은 내용, 여러 번 실행해도 안전) ----------
+-- 기기 캘린더(xsox123@gmail.com)에서 읽은 일정을 schedule_events 에 함께 보관합니다. 컬럼만 추가합니다.
+alter table public.schedule_events
+  add column if not exists external_uid text,
+  add column if not exists external_calendar text,
+  add column if not exists device_key text;
+
+-- 같은 폰 일정이 두 번 들어가지 않게 합니다. NULL 은 서로 다른 값으로 취급되므로
+-- 앱에서 직접 만든 일정(external_uid is null)은 몇 개든 공존합니다.
+-- 부분 인덱스(where 절)는 PostgREST upsert 의 onConflict 와 맞지 않으니 전체 인덱스로 둡니다.
+create unique index if not exists schedule_events_external_uid_key
+  on public.schedule_events(external_uid);
+
+create index if not exists schedule_events_start_date_idx
+  on public.schedule_events(start_date);
+
+notify pgrst, 'reload schema';
 
 notify pgrst, 'reload schema';
