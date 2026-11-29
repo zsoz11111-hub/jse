@@ -420,3 +420,6 @@ html[data-theme="white"] body{background:#fff}
 .tag-screen .profile-card{text-align:center}
 .tag-screen #tagText{white-space:pre-line;font-size:17px;color:#5d5154}
 .tag-screen.fail h1{color:#b4474f}
+/* V33 폰 캘린더(xsox123@gmail.com) 일정 가져오기: 읽기 전용 표시 */
+.device-hint{color:#7d7f95;font-weight:700}
+.calendar-event-dot.device{background:#eef0f8;color:#5f6480}
