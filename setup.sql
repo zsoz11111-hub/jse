@@ -1,6 +1,7 @@
--- 우리 둘 통합 설정 (V19: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기)
+-- 우리 둘 통합 설정 (V20: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세)
 -- setup_v4 / v5 / v7 을 대체합니다. 여러 번 실행해도 기존 데이터는 그대로 유지됩니다.
--- 가계부 앱이 쓰는 테이블 7개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
+-- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에 함께 들어 있습니다.
+-- 가계부 앱이 쓰는 테이블 9개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
 -- 실행 전: Authentication > Users 에서 공용 계정을 만들고, 새 가입 허용을 꺼두세요.
 
 -- 1) 테이블 ---------------------------------------------------------------
@@ -39,6 +40,21 @@ create table if not exists public.travel_plans(
   created_at timestamptz default now()
 );
 alter table public.travel_plans add column if not exists deleted_at timestamptz;
+
+-- 여행 상세의 날짜 칸 메모 (docs/setup_v10.sql 과 같은 내용)
+create table if not exists public.travel_day_plans(
+  id bigint generated always as identity primary key,
+  trip_id bigint not null references public.travel_plans(id) on delete cascade,
+  day_date date not null,
+  memo text,
+  writer text,
+  created_at timestamptz default now(),
+  deleted_at timestamptz
+);
+create unique index if not exists travel_day_plans_trip_day_key on public.travel_day_plans(trip_id, day_date);
+-- 여행 상세에서 넣은 지출을 가계부 레코드(couple_items)에 연결합니다. 기존 행은 null.
+alter table public.couple_items add column if not exists trip_id bigint references public.travel_plans(id) on delete set null;
+create index if not exists couple_items_trip_idx on public.couple_items(trip_id);
 
 create table if not exists public.schedule_events(
   id bigint generated always as identity primary key,
@@ -105,7 +121,7 @@ on conflict(name) do nothing;
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['couple_items','shopping_items','travel_plans','schedule_events','couple_settings','schedule_categories','expense_categories','parking_records']
+  foreach t in array array['couple_items','shopping_items','travel_plans','travel_day_plans','schedule_events','couple_settings','schedule_categories','expense_categories','parking_records']
   loop
     execute format('alter table public.%I enable row level security',t);
     for p in select policyname from pg_policies where schemaname='public' and tablename=t loop
@@ -123,7 +139,7 @@ grant usage, select on all sequences in schema public to authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['couple_items','shopping_items','travel_plans','schedule_events','couple_settings','schedule_categories','expense_categories','parking_records']
+  foreach t in array array['couple_items','shopping_items','travel_plans','travel_day_plans','schedule_events','couple_settings','schedule_categories','expense_categories','parking_records']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I',t);
@@ -155,7 +171,7 @@ end $$;
 revoke all on function public.nfc_parking(text,text,text) from public;
 grant execute on function public.nfc_parking(text,text,text) to anon, authenticated;
 
--- 6) 폰 캘린더 일정 가져오기 (docs/setup_v9.sql 과 같은 내용, 여러 번 실행해도 안전) ----------
+-- 6) 폰 캘린더 일정 가져오기 (setup_v9.sql 과 같은 내용, 여러 번 실행해도 안전) -----------------
 -- 기기 캘린더(xsox123@gmail.com)에서 읽은 일정을 schedule_events 에 함께 보관합니다. 컬럼만 추가합니다.
 alter table public.schedule_events
   add column if not exists external_uid text,
@@ -174,3 +190,8 @@ create index if not exists schedule_events_start_date_idx
 notify pgrst, 'reload schema';
 
 notify pgrst, 'reload schema';
+
+-- 7) 여행 상세 (setup_v10.sql 과 같은 내용) -------------------------------------
+-- travel_day_plans 테이블과 couple_items.trip_id 컬럼은 1) 테이블 정의에,
+-- RLS 정책과 Realtime 등록은 3)·4) 의 목록에 함께 들어 있습니다.
+-- 이 파일을 새로 실행해도 여행 상세는 그대로 동작합니다.
