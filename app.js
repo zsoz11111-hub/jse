@@ -1,7 +1,7 @@
 const cfg=window.APP_CONFIG;
 const sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7)};
+const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7),dayPlans:[],dayPlansError:null,tripDetailId:null,tripSqlChecked:false,tripSqlNeed:false};
 const els={profileScreen:$("#profileScreen"),app:$("#app"),toast:$("#toast"),oneName:$("#profileOneName"),twoName:$("#profileTwoName"),today:$("#todayText"),pageTitle:$("#pageTitle"),welcome:$("#welcomeName"),shoppingCount:$("#shoppingCount"),tripCount:$("#tripCount"),scheduleCount:$("#scheduleCount"),homeExpenseTotal:$("#homeExpenseTotal"),homeSchedules:$("#homeSchedules"),homeTrips:$("#homeTrips"),shoppingList:$("#shoppingList"),tripList:$("#tripList"),scheduleList:$("#scheduleList"),pastScheduleList:$("#pastScheduleList"),scheduleFilters:$("#scheduleFilters"),scheduleCalendar:$("#scheduleCalendar"),calendarDayEvents:$("#calendarDayEvents"),currentProfile:$("#currentProfileText"),moneyWriter:$("#moneyWriter"),moneyList:$("#moneyList"),monthExpenseTotal:$("#monthExpenseTotal"),monthExpenseCount:$("#monthExpenseCount"),moneyCategorySummary:$("#moneyCategorySummary"),moneyWriterSummary:$("#moneyWriterSummary")};
 function toast(msg){els.toast.textContent=msg;els.toast.hidden=false;clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>els.toast.hidden=true,2500)}
 function iso(d=new Date()){return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
@@ -18,10 +18,13 @@ async function loadAll(){
   state.lastLoad=Date.now();
   // 지하 주차장처럼 연결이 불안정하거나, 앱을 오래 켜두어 로그인 토큰이 막 만료된 순간에는 일부 요청이 실패할 수 있어 한 번 더 시도합니다.
   let qs=await fetchAllTables();
-  if(qs.some(q=>q.error)){if(qs.some(q=>q.status===401||/jwt|token/i.test(q.error?.message||"")))await sb.auth.refreshSession().catch(()=>{});await new Promise(r=>setTimeout(r,1500));qs=await fetchAllTables()}
+  if(qs.some((q,i)=>q.error&&i!==8)){if(qs.some(q=>q.status===401||/jwt|token/i.test(q.error?.message||"")))await sb.auth.refreshSession().catch(()=>{});await new Promise(r=>setTimeout(r,1500));qs=await fetchAllTables()}
   const keep=(i,cur)=>qs[i].error?cur:(qs[i].data||[]);
-  if(qs[0].data)state.settings={...state.settings,...qs[0].data};state.shopping=keep(1,state.shopping);state.trips=keep(2,state.trips);state.records=keep(3,state.records);state.schedules=keep(4,state.schedules);state.scheduleCategories=keep(5,state.scheduleCategories);state.expenseCategories=keep(6,state.expenseCategories);state.parking=keep(7,state.parking||[]);
-  const failed=qs.some(q=>q.error);
+  if(qs[0].data)state.settings={...state.settings,...qs[0].data};state.shopping=keep(1,state.shopping);state.trips=keep(2,state.trips);state.records=keep(3,state.records);state.schedules=keep(4,state.schedules);state.scheduleCategories=keep(5,state.scheduleCategories);state.expenseCategories=keep(6,state.expenseCategories);state.parking=keep(7,state.parking||[]);state.dayPlans=keep(8,state.dayPlans||[]);
+  // 여행 일자별 메모(travel_day_plans)는 setup_v10.sql 을 아직 실행하지 않은 DB 에는 없습니다.
+  // 그때는 이 조회만 조용히 비워 두고, 나머지 화면(장보기·일정·가계부·주차)은 평소대로 그립니다.
+  state.dayPlansError=qs[8].error||null;if(!qs[8].error){state.tripSqlChecked=false;state.tripSqlNeed=false}
+  const failed=qs.some((q,i)=>q.error&&i!==8);
   if(failed){clearTimeout(state.loadRetryTimer);state.loadRetryTimer=setTimeout(loadAll,15000);if(!state.loadFailNotified){state.loadFailNotified=true;toast("인터넷 연결이 불안정해 일부 내용을 새로 불러오지 못했어요. 잠시 후 자동으로 다시 불러올게요.")}}
   else state.loadFailNotified=false;
   renderAll();
@@ -30,7 +33,7 @@ async function loadAll(){
 }
 function fetchAllTables(){
   return Promise.all([
-    sb.from("couple_settings").select("*").eq("id",1).maybeSingle(),sb.from("shopping_items").select("*").is("deleted_at",null).order("created_at",{ascending:false}),sb.from("travel_plans").select("*").is("deleted_at",null).order("start_date",{ascending:true}),sb.from("couple_items").select("*").is("deleted_at",null).order("created_at",{ascending:false}),sb.from("schedule_events").select("*").is("deleted_at",null).order("start_date",{ascending:true}),sb.from("schedule_categories").select("*").order("sort_order"),sb.from("expense_categories").select("*").order("sort_order"),sb.from("parking_records").select("*").order("recorded_at",{ascending:false}).limit(100)
+    sb.from("couple_settings").select("*").eq("id",1).maybeSingle(),sb.from("shopping_items").select("*").is("deleted_at",null).order("created_at",{ascending:false}),sb.from("travel_plans").select("*").is("deleted_at",null).order("start_date",{ascending:true}),sb.from("couple_items").select("*").is("deleted_at",null).order("created_at",{ascending:false}),sb.from("schedule_events").select("*").is("deleted_at",null).order("start_date",{ascending:true}),sb.from("schedule_categories").select("*").order("sort_order"),sb.from("expense_categories").select("*").order("sort_order"),sb.from("parking_records").select("*").order("recorded_at",{ascending:false}).limit(100),sb.from("travel_day_plans").select("*").is("deleted_at",null)
   ]);
 }
 function autoCalendarSync(){return !!(window.AndroidBridge&&typeof AndroidBridge.syncCalendar==="function")}
@@ -88,7 +91,7 @@ function afterLogin(){$("#loginScreen").hidden=true;startRealtime();if(state.pro
 async function login(){const email=$("#loginEmail").value.trim(),password=$("#loginPassword").value;if(!email||!password)return toast("이메일과 비밀번호를 입력하세요.");const b=$("#loginButton");b.disabled=true;const {error}=await sb.auth.signInWithPassword({email,password});b.disabled=false;if(error)return toast("로그인하지 못했습니다. 이메일과 비밀번호를 확인하세요.");$("#loginPassword").value="";afterLogin()}
 async function logout(){if(!confirm("로그아웃할까요? 다시 쓰려면 이메일과 비밀번호가 필요합니다."))return;await sb.auth.signOut();location.reload()}
 async function initAuth(){const {data}=await sb.auth.getSession();if(data.session)afterLogin();else if(!(await quickParkingNoLogin()))showLogin();sb.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT")showLogin()})}
-function startRealtime(){if(state.realtime)return;state.realtime=sb.channel("couple-v7-live").on("postgres_changes",{event:"*",schema:"public",table:"shopping_items"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"travel_plans"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"couple_items"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"couple_settings"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"schedule_events"},realtimeLoad).on("postgres_changes",{event:"*",schema:"public",table:"schedule_categories"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"expense_categories"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"parking_records"},loadAll).subscribe(status=>{if(status==="SUBSCRIBED"){if(state.realtimeDown){state.realtimeDown=false;refreshSoon(0)}}else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")state.realtimeDown=true})}
+function startRealtime(){if(state.realtime)return;state.realtime=sb.channel("couple-v7-live").on("postgres_changes",{event:"*",schema:"public",table:"shopping_items"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"travel_plans"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"couple_items"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"couple_settings"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"schedule_events"},realtimeLoad).on("postgres_changes",{event:"*",schema:"public",table:"schedule_categories"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"expense_categories"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"parking_records"},loadAll).on("postgres_changes",{event:"*",schema:"public",table:"travel_day_plans"},loadAll).subscribe(status=>{if(status==="SUBSCRIBED"){if(state.realtimeDown){state.realtimeDown=false;refreshSoon(0)}}else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED")state.realtimeDown=true})}
 /** 앱으로 돌아오거나 화면을 켰을 때 최신 내용을 다시 불러옵니다. (백그라운드에 있는 동안 실시간 연결이 끊겨 놓친 변경 반영) */
 function refreshSoon(minGap=3000){if(!els.app||els.app.hidden)return;if(Date.now()-(state.lastLoad||0)<minGap)return;loadAll()}
 /** 일정 변경 알림은 잠시 모아서 한 번만 다시 불러옵니다. (폰 캘린더 첫 가져오기처럼 수백~수천 행이 한꺼번에 들어올 때 조회가 몰리지 않게) */
@@ -108,7 +111,7 @@ function renderAll(){
   fillCategorySelects();
   const now=new Date(), monthlyExpenses=state.records.filter(x=>{if(x.category!=="가계부"||x.amount==null)return false;const d=x.event_date?new Date(x.event_date+"T00:00:00"):new Date(x.created_at);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});const monthlyTotal=monthlyExpenses.reduce((sum,x)=>sum+Number(x.amount||0),0);const all=unifiedSchedules();
   els.shoppingCount.textContent=state.shopping.filter(x=>!x.completed).length;els.tripCount.textContent=state.trips.filter(x=>!x.end_date||x.end_date>=iso()).length;els.scheduleCount.textContent=all.filter(x=>(x.end_date||x.start_date)>=iso()).length;els.homeExpenseTotal.textContent=money(monthlyTotal);els.monthExpenseTotal.textContent=money(monthlyTotal);els.monthExpenseCount.textContent=`${monthlyExpenses.length}건`;
-  renderMini(els.homeSchedules,all.filter(x=>(x.end_date||x.start_date)>=iso()).slice(0,4).map(x=>({title:x.title,meta:`${fmtDate(x.start_date)} · ${x.category||"미분류"} · ${x.target_person||x.writer||"모두"}`})),"다가오는 일정이 없습니다.");renderMini(els.homeTrips,state.trips.filter(x=>!x.end_date||x.end_date>=iso()).slice(0,3).map(x=>({title:x.title,meta:[fmtDate(x.start_date),fmtDate(x.end_date)].filter(Boolean).join(" ~ ")})),"예정된 여행이 없습니다.");renderShopping();renderTrips();renderSchedules();renderMoney(state.records.filter(x=>x.category==="가계부"&&x.amount!=null));renderParking();renderDeviceCalendarPanel();
+  renderMini(els.homeSchedules,all.filter(x=>(x.end_date||x.start_date)>=iso()).slice(0,4).map(x=>({title:x.title,meta:`${fmtDate(x.start_date)} · ${x.category||"미분류"} · ${x.target_person||x.writer||"모두"}`})),"다가오는 일정이 없습니다.");renderMini(els.homeTrips,state.trips.filter(x=>!x.end_date||x.end_date>=iso()).slice(0,3).map(x=>({title:x.title,meta:[fmtDate(x.start_date),fmtDate(x.end_date)].filter(Boolean).join(" ~ ")})),"예정된 여행이 없습니다.");renderShopping();renderTrips();renderSchedules();renderMoney(state.records.filter(x=>x.category==="가계부"&&x.amount!=null));renderParking();renderDeviceCalendarPanel();refreshTripDetail();
 }
 function fillScheduleTargetSelect(selected){const el=$("#scheduleTarget");if(!el)return;const keep=selected||el.value||currentName();el.innerHTML="";[state.settings.partner_one,state.settings.partner_two,"모두"].forEach(n=>el.add(new Option(n,n)));el.value=[...el.options].some(o=>o.value===keep)?keep:currentName()}
 function fillCategorySelects(){const sc=$("#scheduleCategory"),mc=$("#moneyCategory");const sv=sc.value,mv=mc.value;sc.innerHTML="";mc.innerHTML="";(state.scheduleCategories.length?state.scheduleCategories:[{name:"미분류"}]).forEach(c=>sc.add(new Option(c.name,c.name)));(state.expenseCategories.length?state.expenseCategories:[{name:"기타"}]).forEach(c=>mc.add(new Option(c.name,c.name)));if([...sc.options].some(o=>o.value===sv))sc.value=sv;if([...mc.options].some(o=>o.value===mv))mc.value=mv;const mf=document.querySelector("#moneyCategoryFilter");if(mf){const keep=mf.value;mf.innerHTML='<option value="all">전체 카테고리</option>';(state.expenseCategories.length?state.expenseCategories:[]).forEach(c=>mf.add(new Option(c.name,c.name)));if([...mf.options].some(o=>o.value===keep))mf.value=keep}}
@@ -181,7 +184,7 @@ async function renderTrash(){
 async function restoreTrash(table,id){const {error}=await sb.from(table).update({deleted_at:null}).eq("id",id);if(error)return toast("복구하지 못했습니다.");await loadAll();await renderTrash();toast("복구했습니다.")}
 async function deleteForever(table,id){if(!confirm("완전히 삭제하면 되돌릴 수 없습니다. 삭제할까요?"))return;const {error}=await sb.from(table).delete().eq("id",id);if(error)return toast("삭제하지 못했습니다.");await renderTrash();toast("완전히 삭제했습니다.")}
 function downloadFile(name,text,type){if(window.AndroidBridge){if(AndroidBridge.saveFile(name,type.split(";")[0],text))return true;toast("파일을 저장하지 못했습니다.");return false}const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);return true}
-async function backupJson(){const tables=["couple_items","schedule_events","shopping_items","travel_plans","couple_settings","schedule_categories","expense_categories","parking_records"];const res=await Promise.all(tables.map(t=>sb.from(t).select("*")));if(res.some(r=>r.error))return toast("백업하지 못했습니다.");const data={app:"우리둘",exported_at:new Date().toISOString(),tables:Object.fromEntries(tables.map((t,i)=>[t,res[i].data]))};if(downloadFile(`우리둘_백업_${iso()}.json`,JSON.stringify(data,null,2),"application/json"))toast("백업 파일을 저장했습니다.")}
+async function backupJson(){const tables=["couple_items","schedule_events","shopping_items","travel_plans","travel_day_plans","couple_settings","schedule_categories","expense_categories","parking_records"];const res=await Promise.all(tables.map(t=>sb.from(t).select("*")));if(res.some((r,i)=>r.error&&tables[i]!=="travel_day_plans"))return toast("백업하지 못했습니다.");const data={app:"우리둘",exported_at:new Date().toISOString(),tables:Object.fromEntries(tables.map((t,i)=>[t,res[i].error?[]:res[i].data]))};if(downloadFile(`우리둘_백업_${iso()}.json`,JSON.stringify(data,null,2),"application/json"))toast("백업 파일을 저장했습니다.")}
 function backupCsv(){const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;const rows=state.records.filter(x=>x.category==="가계부"&&x.amount!=null).sort((a,b)=>(a.event_date||"").localeCompare(b.event_date||""));const lines=[["날짜","내용","카테고리","작성자","금액"].join(","),...rows.map(x=>[x.event_date,x.content,x.expense_group||"미분류",x.writer,Number(x.amount||0)].map(q).join(","))];if(downloadFile(`우리둘_가계부_${iso()}.csv`,"\uFEFF"+lines.join("\r\n"),"text/csv;charset=utf-8"))toast("가계부 파일을 저장했습니다.")}
 async function deleteEditingItem(){const e=state.editing;if(!e)return;const map={shopping:["shopping_items","이 장보기 항목을 삭제할까요?"],travel:["travel_plans","여행 계획을 삭제할까요?"],schedule:["schedule_events","이 일정을 삭제할까요?"],money:["couple_items","이 지출 내역을 삭제할까요?"]};const [table,msg]=map[e.type];if(await removeRow(table,e.item.id,msg)){if(e.type==="schedule")localStorage.removeItem(localCalendarKey({...e.item,source:"schedule"}));$("#editDialog").close();state.editing=null}}
 function renderShopping(){
@@ -195,7 +198,168 @@ function renderTrips(){
   const q=(document.querySelector("#travelSearch")?.value||"").trim().toLowerCase(),status=document.querySelector("#travelStatusFilter")?.value||"all",today=iso();
   const list=state.trips.filter(x=>{const hit=!q||`${x.title||""} ${x.memo||""}`.toLowerCase().includes(q);const st=!x.start_date||x.start_date>today?"upcoming":((x.end_date||x.start_date)>=today?"ongoing":"past");return hit&&(status==="all"||status===st)});
   els.tripList.innerHTML="";if(!list.length){els.tripList.innerHTML='<div class="empty">조건에 맞는 여행 계획이 없습니다.</div>';return}
-  list.forEach(x=>{const card=document.createElement("article");card.className="trip-card";const title=document.createElement("strong");title.textContent=x.title;const meta=document.createElement("div");meta.className="meta";meta.textContent=[fmtDate(x.start_date),fmtDate(x.end_date),x.writer].filter(Boolean).join(" ~ ");const memo=document.createElement("p");memo.textContent=x.memo||"메모 없음";const actions=document.createElement("div");actions.className="card-actions";const cal=calendarButton({...x,source:"travel",category:"여행",all_day:true});const edit=editButton(()=>editTrip(x));const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("travel_plans",x.id,"여행 계획을 삭제할까요?");actions.append(cal,edit,del);card.append(title,meta,memo,actions);els.tripList.append(card)})
+  list.forEach(x=>{const card=document.createElement("article");card.className="trip-card trip-card-tap";card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label",`${x.title} 상세 열기`);const title=document.createElement("strong");title.textContent=x.title;const meta=document.createElement("div");meta.className="meta";meta.textContent=[fmtDate(x.start_date),fmtDate(x.end_date),x.writer].filter(Boolean).join(" ~ ");const memo=document.createElement("p");memo.textContent=x.memo||"메모 없음";const hint=document.createElement("div");hint.className="trip-card-hint";hint.textContent="눌러서 일자별 일정·지출 기록";const actions=document.createElement("div");actions.className="card-actions";actions.onclick=e=>e.stopPropagation();const cal=calendarButton({...x,source:"travel",category:"여행",all_day:true});const edit=editButton(()=>editTrip(x));const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("travel_plans",x.id,"여행 계획을 삭제할까요?");actions.append(cal,edit,del);card.append(title,meta,memo,hint,actions);card.onclick=()=>openTripDetail(x);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTripDetail(x)}};els.tripList.append(card)})
+}
+/* ── 여행 상세: 일자별 메모와 지출 ─────────────────────────────────────────────
+   지출은 가계부와 같은 couple_items 한 곳에만 저장합니다(category:'가계부', trip_id:여행).
+   그래서 여행 상세의 지출은 가계부 화면·이번 달 합계에도 그대로 나옵니다.
+   일자별 메모는 travel_day_plans, 여행 카드의 메모는 travel_plans.memo(여행 전체 메모)입니다.
+   여행 일정·메모·지출은 캘린더에는 넣지 않습니다. (캘린더에는 지금처럼 '✈ 제목' 한 줄만) */
+const TRIP_SQL_HINT="일자별 일정·지출을 쓰려면 Supabase SQL Editor에서 setup_v10.sql을 먼저 실행해 주세요. 여행 메모와 다른 화면(장보기·일정·가계부·주차)은 지금도 그대로 쓸 수 있습니다.";
+function tripById(id){return state.trips.find(t=>String(t.id)===String(id))}
+function tripDayDates(trip){
+  if(!trip||!trip.start_date)return [];
+  const start=String(trip.start_date).slice(0,10),end=String(trip.end_date||trip.start_date).slice(0,10);
+  if(end<start)return [];
+  const out=[],d=new Date(start+"T00:00:00"),last=new Date(end+"T00:00:00");
+  while(d<=last&&out.length<366){out.push(iso(d));d.setDate(d.getDate()+1)}
+  return out;
+}
+function tripExpenses(trip){return trip?state.records.filter(x=>x.category==="가계부"&&x.amount!=null&&x.trip_id!=null&&String(x.trip_id)===String(trip.id)):[]}
+function sumAmount(list){return list.reduce((s,x)=>s+Number(x.amount||0),0)}
+function tripDayRow(trip,date){return state.dayPlans.find(p=>String(p.trip_id)===String(trip.id)&&String(p.day_date||"").slice(0,10)===date)}
+function tripDayMemo(trip,date){return tripDayRow(trip,date)?.memo||""}
+/* setup_v10.sql 을 아직 실행하지 않은 DB 에서는 여행 상세의 일자별 기능만 숨깁니다. */
+async function checkTripSql(){
+  if(state.tripSqlChecked)return state.tripSqlNeed;
+  state.tripSqlChecked=true;
+  let need=!!state.dayPlansError;
+  if(!need){const {error}=await sb.from("couple_items").select("trip_id").limit(1);need=!!error}
+  state.tripSqlNeed=need;return need;
+}
+async function openTripDetail(trip){
+  const dlg=$("#tripDetailDialog");if(!dlg)return;
+  state.tripDetailId=trip.id;$("#tripDetailTitle").textContent=trip.title;
+  $("#tripDetailBody").innerHTML='<div class="empty">불러오는 중…</div>';
+  if(!dlg.open)dlg.showModal();
+  await checkTripSql();renderTripDetail();
+}
+/* 실시간 반영으로 다시 그릴 때, 입력 중이면 키보드·커서가 끊기지 않게 미룹니다. */
+function refreshTripDetail(){
+  const dlg=$("#tripDetailDialog");if(!dlg||!dlg.open||!state.tripDetailId)return;
+  const ae=document.activeElement;
+  if(ae&&dlg.contains(ae)&&/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName))return;
+  renderTripDetail();
+}
+function renderTripDetail(){
+  const dlg=$("#tripDetailDialog"),body=$("#tripDetailBody");if(!dlg||!body)return;
+  const trip=tripById(state.tripDetailId);
+  if(!trip){if(dlg.open)dlg.close();state.tripDetailId=null;return}
+  $("#tripDetailTitle").textContent=trip.title;body.innerHTML="";
+  const dates=tripDayDates(trip),expenses=tripExpenses(trip),inRange=new Set(dates);
+  const outside=dates.length?expenses.filter(x=>!inRange.has(String(moneyDate(x)).slice(0,10))):[];
+  const head=document.createElement("section");head.className="trip-detail-head";
+  const meta=document.createElement("p");meta.className="trip-detail-meta";
+  meta.textContent=[fmtDate(trip.start_date),fmtDate(trip.end_date)].filter(Boolean).join(" ~ ")||"날짜 없음";
+  if(dates.length)meta.textContent+=` · ${dates.length}일`;
+  head.append(meta);
+  const memoLabel=document.createElement("label");memoLabel.className="trip-memo-label";memoLabel.textContent="여행 전체 메모";
+  const memo=document.createElement("textarea");memo.id="tripDetailMemo";memo.rows=4;memo.placeholder="숙소, 교통, 준비물처럼 여행 전체에 해당하는 메모";memo.value=trip.memo||"";
+  memoLabel.append(memo);head.append(memoLabel);
+  const saveMemo=document.createElement("button");saveMemo.type="button";saveMemo.className="secondary-button";saveMemo.textContent="여행 메모 저장";
+  saveMemo.onclick=()=>saveTripMemo(trip.id,saveMemo);head.append(saveMemo);
+  const total=document.createElement("div");total.className="trip-total-card";
+  total.innerHTML="<span>여행 전체 지출</span><strong></strong><small></small>";
+  total.querySelector("strong").textContent=money(sumAmount(expenses));
+  total.querySelector("small").textContent=`${expenses.length}건 (가계부 합계에 포함)${outside.length?` · 기간 밖 ${outside.length}건`:''}`;
+  head.append(total);body.append(head);
+  if(state.tripSqlNeed){
+    const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent=TRIP_SQL_HINT;body.append(hint);
+  }else if(!dates.length){
+    const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent="시작·종료 날짜를 넣으면 Day1~DayN 칸이 생깁니다. 지금은 여행 전체 메모만 쓸 수 있습니다.";body.append(hint);
+  }else{
+    dates.forEach((date,i)=>body.append(tripDayCard(trip,date,i,expenses)));
+  }
+  if(!state.tripSqlNeed&&outside.length)body.append(tripOutsideCard(outside));
+}
+function tripDayCard(trip,date,index,allExpenses){
+  const dayExpenses=allExpenses.filter(x=>String(moneyDate(x)).slice(0,10)===date);
+  const card=document.createElement("section");card.className="trip-day";card.dataset.date=date;
+  const head=document.createElement("div");head.className="trip-day-head";
+  const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=`Day ${index+1}`;
+  const when=document.createElement("div");when.className="meta";when.textContent=fmtDate(date);left.append(strong,when);
+  const sum=document.createElement("span");sum.className="trip-day-total";sum.textContent=money(sumAmount(dayExpenses));
+  head.append(left,sum);card.append(head);
+  const memo=document.createElement("textarea");memo.className="trip-day-memo";memo.rows=3;memo.placeholder="이날 일정·메모 (여러 줄 입력 가능)";memo.value=tripDayMemo(trip,date);
+  card.append(memo);
+  const save=document.createElement("button");save.type="button";save.className="small-button trip-day-memo-save";save.textContent="이날 메모 저장";
+  save.onclick=()=>saveTripDayMemo(trip.id,date,card,save);card.append(save);
+  const listBox=document.createElement("div");listBox.className="trip-day-expenses";
+  if(!dayExpenses.length){const empty=document.createElement("p");empty.className="meta trip-day-empty";empty.textContent="이날 지출 없음";listBox.append(empty)}
+  dayExpenses.forEach(x=>listBox.append(tripExpenseRow(x)));
+  card.append(listBox);card.append(tripExpenseForm(trip,date));
+  return card;
+}
+function tripExpenseRow(x,showDate){
+  const row=document.createElement("div");row.className="trip-expense-row";
+  const main=document.createElement("button");main.type="button";main.className="trip-expense-main";
+  main.innerHTML="<strong></strong><span class='meta'></span>";
+  main.querySelector("strong").textContent=x.content;
+  main.querySelector(".meta").textContent=[showDate?fmtDate(String(moneyDate(x)).slice(0,10)):null,x.expense_group||"미분류",x.writer].filter(Boolean).join(" · ");
+  main.onclick=()=>editMoney(x);
+  const amount=document.createElement("span");amount.className="amount";amount.textContent=money(x.amount);
+  const del=document.createElement("button");del.type="button";del.className="delete-button";del.textContent="삭제";
+  del.onclick=async()=>{if(await removeRow("couple_items",x.id,"이 여행 지출을 삭제할까요? 가계부에서도 함께 사라집니다."))refreshTripDetail()};
+  row.append(main,amount,del);return row;
+}
+function fillExpenseCatSelect(sel,preferred){
+  const names=state.expenseCategories.length?state.expenseCategories.map(c=>c.name):["미분류"];
+  sel.innerHTML="";names.forEach(n=>sel.add(new Option(n,n)));
+  sel.value=names.includes(preferred)?preferred:(names.includes("여행")?"여행":names[0]);
+}
+function tripExpenseForm(trip,date){
+  const form=document.createElement("div");form.className="trip-expense-add";
+  const content=document.createElement("input");content.className="trip-exp-content";content.placeholder="이날 지출 내용 (예: 점심)";
+  const grid=document.createElement("div");grid.className="grid";
+  const amount=document.createElement("input");amount.className="trip-exp-amount";amount.type="number";amount.min="0";amount.step="100";amount.inputMode="numeric";amount.placeholder="금액(원)";
+  const cat=document.createElement("select");cat.className="trip-exp-cat";cat.setAttribute("aria-label","지출 카테고리");fillExpenseCatSelect(cat,"여행");
+  grid.append(amount,cat);
+  const add=document.createElement("button");add.type="button";add.className="primary-button";add.textContent="이날 지출 추가";
+  add.onclick=()=>addTripExpense(trip.id,date,form,add);
+  form.append(content,grid,add);return form;
+}
+function tripOutsideCard(list){
+  const card=document.createElement("section");card.className="trip-day trip-outside";
+  const head=document.createElement("div");head.className="trip-day-head";
+  const left=document.createElement("div");left.innerHTML="<strong>기간 밖 날짜 지출</strong><div class='meta'></div>";
+  left.querySelector(".meta").textContent="여행 기간을 줄여 화면에 칸이 없는 날짜의 지출입니다. 가계부 합계에는 들어 있습니다.";
+  const sum=document.createElement("span");sum.className="trip-day-total";sum.textContent=money(sumAmount(list));
+  head.append(left,sum);card.append(head);
+  const box=document.createElement("div");box.className="trip-day-expenses";
+  [...list].sort((a,b)=>String(moneyDate(a)).localeCompare(String(moneyDate(b)))).forEach(x=>box.append(tripExpenseRow(x,true)));
+  card.append(box);return card;
+}
+async function saveTripMemo(tripId,btn){
+  const memo=$("#tripDetailMemo")?.value.trim()||"";
+  if(btn)btn.disabled=true;
+  const {error}=await sb.from("travel_plans").update({memo:memo||null}).eq("id",tripId);
+  if(btn)btn.disabled=false;
+  if(error)return toast("여행 메모를 저장하지 못했습니다.");
+  await loadAll();toast("여행 메모를 저장했습니다.");
+}
+async function saveTripDayMemo(tripId,date,card,btn){
+  const memo=card.querySelector(".trip-day-memo").value.trim();
+  if(!memo&&!tripDayRow(tripById(tripId),date))return toast("이날 메모가 비어 있습니다.");
+  btn.disabled=true;
+  // 한 여행의 같은 날짜 칸은 한 줄만: unique(trip_id, day_date) 기준 upsert
+  const {error}=await sb.from("travel_day_plans").upsert({trip_id:tripId,day_date:date,memo:memo||null,writer:currentName(),deleted_at:null},{onConflict:"trip_id,day_date"});
+  btn.disabled=false;
+  if(error){state.tripSqlNeed=true;renderTripDetail();return toast("이날 메모를 저장하지 못했습니다. setup_v10.sql 적용을 확인해 주세요.")}
+  await loadAll();toast(memo?"이날 메모를 저장했습니다.":"이날 메모를 지웠습니다.");
+}
+async function addTripExpense(tripId,date,form,btn){
+  const content=form.querySelector(".trip-exp-content").value.trim(),amount=Number(form.querySelector(".trip-exp-amount").value),group=form.querySelector(".trip-exp-cat").value||"여행";
+  if(!content)return toast("지출 내용을 입력하세요.");
+  if(!amount||amount<=0)return toast("금액을 확인하세요.");
+  btn.disabled=true;
+  const {error}=await sb.from("couple_items").insert({content,category:"가계부",expense_group:group,writer:currentName(),completed:false,event_date:date,amount,trip_id:tripId});
+  btn.disabled=false;
+  if(error){
+    if(/trip_id/i.test(error.message||"")){state.tripSqlNeed=true;renderTripDetail();return toast("지출을 저장하지 못했습니다. setup_v10.sql 적용을 확인해 주세요.")}
+    return toast("지출을 저장하지 못했습니다.");
+  }
+  form.querySelector(".trip-exp-content").value="";form.querySelector(".trip-exp-amount").value="";
+  toast("가계부에 저장했습니다.");await loadAll();
 }
 async function addSchedule(){const title=$("#scheduleTitle").value.trim(),start=$("#scheduleStartDate").value,end=$("#scheduleEndDate").value||start;if(!title)return toast("일정 제목을 입력하세요.");if(!start)return toast("시작 날짜를 선택하세요.");if(end<start)return toast("종료 날짜를 확인하세요.");const all=$("#scheduleAllDay").checked;const {error}=await sb.from("schedule_events").insert({title,start_date:start,end_date:end,all_day:all,start_time:all?null:$("#scheduleStartTime").value||null,end_time:all?null:$("#scheduleEndTime").value||null,target_person:$("#scheduleTarget").value||currentName(),category:$("#scheduleCategory").value||"미분류",location:$("#scheduleLocation").value.trim()||null,memo:$("#scheduleMemo").value.trim()||null,writer:currentName()});if(error)return toast("일정을 저장하지 못했습니다.");["#scheduleTitle","#scheduleStartDate","#scheduleEndDate","#scheduleStartTime","#scheduleEndTime","#scheduleLocation","#scheduleMemo"].forEach(s=>$(s).value="");$("#scheduleAllDay").checked=true;$("#scheduleTimeRow").hidden=true;fillScheduleTargetSelect(currentName());await loadAll();closeScheduleForm();toast("일정을 저장했습니다.")}
 function scheduleMatches(x,q){return !q||`${x.title||""} ${x.memo||""} ${x.location||""}`.toLowerCase().includes(q)}

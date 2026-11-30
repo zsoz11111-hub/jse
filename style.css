@@ -423,3 +423,47 @@ html[data-theme="white"] body{background:#fff}
 /* V33 폰 캘린더(xsox123@gmail.com) 일정 가져오기: 읽기 전용 표시 */
 .device-hint{color:#7d7f95;font-weight:700}
 .calendar-event-dot.device{background:#eef0f8;color:#5f6480}
+
+/* V34 여행 상세: 일자별 메모·지출 */
+.trip-card-tap{cursor:pointer;transition:box-shadow .15s ease,border-color .15s ease}
+.trip-card-tap:hover{border-color:#e2c9ce;box-shadow:0 6px 20px rgba(93,58,65,.06)}
+.trip-card-tap:focus-visible{outline:2px solid #b77984;outline-offset:2px}
+.trip-card-hint{margin-top:9px;color:#a09496;font-size:12px}
+.trip-detail-dialog{width:min(calc(100% - 20px),580px)}
+.trip-detail-body{display:grid;gap:14px;margin-top:14px}
+.trip-detail-meta{margin:0 0 10px;color:#8f7d81;font-size:13px}
+.trip-memo-label{margin:0 0 8px}
+.trip-memo-label textarea{margin-top:6px}
+.trip-detail-head .secondary-button{margin:0 0 12px}
+.trip-total-card{padding:16px 18px;border-radius:18px;background:linear-gradient(135deg,#85636b,#60474e);color:#fff}
+.trip-total-card span{display:block;font-size:12px;opacity:.85}
+.trip-total-card strong{display:block;margin:5px 0 3px;font-size:26px}
+.trip-total-card small{opacity:.85;font-size:12px}
+.trip-sql-hint{margin:0;padding:13px 15px;border:1px solid #f0dcc0;border-radius:14px;background:#fffaf0;color:#8a6a3a;font-size:13px;line-height:1.55}
+.trip-day{padding:14px;border:1px solid #eee1e3;border-radius:18px;background:#fff}
+.trip-day-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.trip-day-head strong{font-size:16px;color:#5d474c}
+.trip-day-head .meta{margin-top:3px}
+.trip-day-total{flex:0 0 auto;color:#7d4f58;font-weight:800;font-size:14px;white-space:nowrap}
+.trip-day-memo{margin-top:10px}
+.trip-day-memo-save{margin-top:8px;height:auto;min-height:34px;padding:7px 12px;border:0;border-radius:8px;background:transparent;color:#94606a;font-size:12px}
+.trip-day-memo-save:hover{background:#f6edef}
+.trip-day-expenses{display:grid;gap:8px;margin-top:10px}
+.trip-day-empty{margin:0}
+.trip-expense-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:9px 11px;border:1px solid #f2e7e9;border-radius:13px;background:#fffdfd}
+.trip-expense-main{display:grid;gap:2px;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:#302a2b}
+.trip-expense-main strong{display:block;font-size:14px;overflow-wrap:anywhere}
+.trip-expense-main .meta{margin:0}
+.trip-expense-row .amount{color:#7d4f58;font-weight:800;font-size:14px;white-space:nowrap}
+.trip-expense-add{display:grid;gap:8px;margin-top:11px;padding-top:11px;border-top:1px dashed #ead4d8}
+.trip-expense-add input,.trip-expense-add select{margin:0}
+.trip-expense-add .grid{gap:8px}
+.trip-expense-add .primary-button{margin:0;min-height:44px;font-size:14px}
+.trip-outside{border-style:dashed;background:#fcfafb}
+@media(max-width:520px){
+  .trip-detail-dialog{width:calc(100vw - 16px)}
+  .trip-expense-row{grid-template-columns:minmax(0,1fr) auto}
+  .trip-expense-row .delete-button{grid-column:2}
+  .trip-expense-add .grid{grid-template-columns:1fr}
+  .trip-total-card strong{font-size:23px}
+}
