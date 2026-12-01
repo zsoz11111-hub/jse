@@ -9,7 +9,7 @@
   <title>가계부 확장ver</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=35">
+  <link rel="stylesheet" href="./style.css?v=36">
 </head>
 <body>
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="app-splash-mark">♥</div><strong>가계부 확장ver</strong></div>
@@ -60,9 +60,9 @@
         <input id="tripTitle" placeholder="여행 이름 또는 목적지">
         <div class="grid"><input id="tripStart" type="date"><input id="tripEnd" type="date"></div>
         <h3 class="trip-form-title">공통 정보</h3>
-        <input id="tripFlight" placeholder="비행기 (예: 12/5 09:20 KE1201 인천→제주)">
-        <input id="tripLodging" placeholder="숙소 (예: 성산 바다펜션 2박)">
-        <input id="tripTransport" placeholder="교통편 (예: 렌터카 12/5~12/8)">
+        <div class="trip-info-row" data-trip-info="flight"><input id="tripFlight" type="text" placeholder="비행기 (예: 12/5 09:20 KE1201 인천→제주)"><input id="tripFlightCost" class="trip-info-cost" data-trip-cost="flight" type="number" inputmode="numeric" min="0" step="1000" placeholder="금액(원)"></div>
+        <div class="trip-info-row" data-trip-info="lodging"><input id="tripLodging" type="text" placeholder="숙소 (예: 성산 바다펜션 2박)"><input id="tripLodgingCost" class="trip-info-cost" data-trip-cost="lodging" type="number" inputmode="numeric" min="0" step="1000" placeholder="금액(원)"></div>
+        <div class="trip-info-row" data-trip-info="transport"><input id="tripTransport" type="text" placeholder="교통편 (예: 렌터카 12/5~12/8)"><input id="tripTransportCost" class="trip-info-cost" data-trip-cost="transport" type="number" inputmode="numeric" min="0" step="1000" placeholder="금액(원)"></div>
         <p id="tripInfoHint" class="trip-sql-hint" hidden></p>
         <textarea id="tripMemo" rows="3" placeholder="그 밖에 여행 전체에 해당하는 메모(준비물 등)"></textarea>
         <button id="toggleTripDays" type="button" class="trip-days-toggle" aria-expanded="false" aria-controls="tripDaysPanel">일일 정보 입력하기</button>
@@ -171,5 +171,5 @@
   <dialog id="parkingDialog" class="category-dialog"><form onsubmit="return false"><div class="section-heading"><h2 id="parkingDialogTitle">주차 기록</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><p class="help-text">어떤 차를 주차했나요?</p><div id="parkingDialogCars" class="parking-dialog-cars"></div></form></dialog>
 
   <dialog id="calendarDialog" class="category-dialog"><form onsubmit="return false"><div class="section-heading"><h2>캘린더에 추가</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><p class="help-text calendar-help">갤럭시는 ‘휴대폰 캘린더로 보내기’를 누른 뒤 공유 목록에서 삼성 캘린더를 선택하세요. Google 캘린더는 등록 화면이 바로 열립니다.</p><div class="calendar-choice-actions"><button id="shareDeviceCalendar" type="button" class="primary-button">휴대폰 캘린더로 보내기</button><button id="openGoogleCalendar" type="button" class="secondary-button">Google 캘린더로 열기</button></div></form></dialog>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./app.js?v=35"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./app.js?v=36"></script>
 </body></html>
