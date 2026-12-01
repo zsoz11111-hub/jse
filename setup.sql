@@ -1,6 +1,7 @@
--- 우리 둘 통합 설정 (V20: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세)
+-- 우리 둘 통합 설정 (V21: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세 + 여행 공통정보)
 -- setup_v4 / v5 / v7 을 대체합니다. 여러 번 실행해도 기존 데이터는 그대로 유지됩니다.
--- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에 함께 들어 있습니다.
+-- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에, v11(여행 공통정보)은
+-- 1번 travel_plans 정의와 8번에 함께 들어 있습니다.
 -- 가계부 앱이 쓰는 테이블 9개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
 -- 실행 전: Authentication > Users 에서 공용 계정을 만들고, 새 가입 허용을 꺼두세요.
 
@@ -39,7 +40,11 @@ create table if not exists public.travel_plans(
   writer text,
   created_at timestamptz default now()
 );
-alter table public.travel_plans add column if not exists deleted_at timestamptz;
+alter table public.travel_plans
+  add column if not exists deleted_at timestamptz,
+  add column if not exists flight_info text,
+  add column if not exists lodging_info text,
+  add column if not exists transport_info text;
 
 -- 여행 상세의 날짜 칸 메모 (docs/setup_v10.sql 과 같은 내용)
 create table if not exists public.travel_day_plans(
@@ -195,3 +200,13 @@ notify pgrst, 'reload schema';
 -- travel_day_plans 테이블과 couple_items.trip_id 컬럼은 1) 테이블 정의에,
 -- RLS 정책과 Realtime 등록은 3)·4) 의 목록에 함께 들어 있습니다.
 -- 이 파일을 새로 실행해도 여행 상세는 그대로 동작합니다.
+
+-- 8) 여행 공통정보 (setup_v11.sql 과 같은 내용) ----------------------------------
+-- 비행기·숙소·교통편을 travel_plans.memo(여행 전체 메모)와 따로 저장합니다.
+-- 컬럼은 1) travel_plans 정의에 들어 있고, 기존 정책이 새 컬럼에도 그대로 적용됩니다.
+alter table public.travel_plans
+  add column if not exists flight_info text,
+  add column if not exists lodging_info text,
+  add column if not exists transport_info text;
+
+notify pgrst, 'reload schema';

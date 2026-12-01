@@ -429,6 +429,29 @@ html[data-theme="white"] body{background:#fff}
 .trip-card-tap:hover{border-color:#e2c9ce;box-shadow:0 6px 20px rgba(93,58,65,.06)}
 .trip-card-tap:focus-visible{outline:2px solid #b77984;outline-offset:2px}
 .trip-card-hint{margin-top:9px;color:#a09496;font-size:12px}
+.trip-card-info{margin-top:7px;color:#8b6a70;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trip-open-button{width:100%;min-height:44px;margin-top:10px;border:0;border-radius:13px;background:#94606a;color:#fff;font-weight:800;font-size:14px}
+.trip-open-button:active{background:#7d4c56}
+.trip-add-panel .trip-form-title{margin:4px 0 8px;font-size:14px;color:#7d5a61}
+.trip-days-toggle{width:100%;min-height:44px;margin:0 0 10px;border:1px dashed #dcc3c7;border-radius:13px;background:#fdf7f8;color:#8b5962;font-weight:800;font-size:14px}
+.trip-days-toggle.open{border-style:solid;background:#f6eaec}
+.trip-days-panel{margin:0 0 12px;padding:12px;border:1px solid #f0e2e4;border-radius:16px;background:#fffdfd}
+.trip-days-panel .help-text{margin:0 0 10px}
+.trip-day-inputs{display:grid;gap:10px}
+.trip-day-input{padding:12px;border-radius:14px}
+.trip-day-input .trip-day-memo{margin-top:8px}
+.trip-exp-inline-grid{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.trip-day-add-expense{width:100%;height:auto;min-height:36px;margin-top:8px;border-style:dashed;font-size:12px}
+.trip-common{margin-top:12px;padding:14px;border:1px solid #eee1e3;border-radius:18px;background:#fff}
+.trip-common h3{margin:0 0 10px;font-size:15px;color:#5d474c}
+.trip-info-label{display:block;margin-bottom:9px;color:#7d6a6e;font-size:13px}
+.trip-info-label textarea{margin-top:5px}
+.trip-days-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+.trip-days-toolbar h3{font-size:16px;color:#5d474c}
+button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.trip-day-head-right{display:flex;align-items:center;gap:8px}
+.trip-day-caret{color:#a79497;font-size:12px}
+.trip-day-body{margin-top:10px}
 .trip-detail-dialog{width:min(calc(100% - 20px),580px)}
 .trip-detail-body{display:grid;gap:14px;margin-top:14px}
 .trip-detail-meta{margin:0 0 10px;color:#8f7d81;font-size:13px}
@@ -465,5 +488,6 @@ html[data-theme="white"] body{background:#fff}
   .trip-expense-row{grid-template-columns:minmax(0,1fr) auto}
   .trip-expense-row .delete-button{grid-column:2}
   .trip-expense-add .grid{grid-template-columns:1fr}
+  .trip-exp-inline-grid{grid-template-columns:1fr auto}
   .trip-total-card strong{font-size:23px}
 }
