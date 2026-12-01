@@ -1,7 +1,7 @@
--- 우리 둘 통합 설정 (V21: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세 + 여행 공통정보)
+-- 우리 둘 통합 설정 (V22: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세 + 여행 공통정보 + 여행 공통 금액)
 -- setup_v4 / v5 / v7 을 대체합니다. 여러 번 실행해도 기존 데이터는 그대로 유지됩니다.
--- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에, v11(여행 공통정보)은
--- 1번 travel_plans 정의와 8번에 함께 들어 있습니다.
+-- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에, v11(여행 공통정보)과
+-- v12(여행 공통 금액·가계부 연동)은 1번 테이블 정의와 8·9번에 함께 들어 있습니다.
 -- 가계부 앱이 쓰는 테이블 9개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
 -- 실행 전: Authentication > Users 에서 공용 계정을 만들고, 새 가입 허용을 꺼두세요.
 
@@ -18,7 +18,8 @@ alter table public.couple_items
   add column if not exists event_date date,
   add column if not exists amount numeric(12,0),
   add column if not exists expense_group text,
-  add column if not exists deleted_at timestamptz;
+  add column if not exists deleted_at timestamptz,
+  add column if not exists trip_cost_key text;
 
 create table if not exists public.shopping_items(
   id bigint generated always as identity primary key,
@@ -44,7 +45,10 @@ alter table public.travel_plans
   add column if not exists deleted_at timestamptz,
   add column if not exists flight_info text,
   add column if not exists lodging_info text,
-  add column if not exists transport_info text;
+  add column if not exists transport_info text,
+  add column if not exists flight_cost bigint,
+  add column if not exists lodging_cost bigint,
+  add column if not exists transport_cost bigint;
 
 -- 여행 상세의 날짜 칸 메모 (docs/setup_v10.sql 과 같은 내용)
 create table if not exists public.travel_day_plans(
@@ -60,7 +64,6 @@ create unique index if not exists travel_day_plans_trip_day_key on public.travel
 -- 여행 상세에서 넣은 지출을 가계부 레코드(couple_items)에 연결합니다. 기존 행은 null.
 alter table public.couple_items add column if not exists trip_id bigint references public.travel_plans(id) on delete set null;
 create index if not exists couple_items_trip_idx on public.couple_items(trip_id);
-
 create table if not exists public.schedule_events(
   id bigint generated always as identity primary key,
   title text not null,
@@ -208,5 +211,20 @@ alter table public.travel_plans
   add column if not exists flight_info text,
   add column if not exists lodging_info text,
   add column if not exists transport_info text;
+
+notify pgrst, 'reload schema';
+
+-- 9) 여행 공통 금액 + 가계부 연동 (setup_v12.sql 과 같은 내용) -------------------------
+-- 비행기·숙소·교통편 한 줄 옆의 금액을 travel_plans 에 저장하고,
+-- 같은 금액을 가계부(couple_items)에도 trip_cost_key 로 표시해 한 줄씩 맞춰 둡니다.
+alter table public.travel_plans
+  add column if not exists flight_cost bigint,
+  add column if not exists lodging_cost bigint,
+  add column if not exists transport_cost bigint;
+
+-- 한 여행의 같은 공통 경비(flight/lodging/transport)가 두 줄 쌓이지 않게 합니다.
+-- 일별 지출은 trip_cost_key 가 null 이고 Postgres 에서 null 은 서로 다르므로 여러 건이 공존합니다.
+create unique index if not exists couple_items_trip_cost_key
+  on public.couple_items(trip_id, trip_cost_key);
 
 notify pgrst, 'reload schema';

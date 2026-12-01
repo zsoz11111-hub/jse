@@ -446,6 +446,12 @@ html[data-theme="white"] body{background:#fff}
 .trip-common h3{margin:0 0 10px;font-size:15px;color:#5d474c}
 .trip-info-label{display:block;margin-bottom:9px;color:#7d6a6e;font-size:13px}
 .trip-info-label textarea{margin-top:5px}
+/* V36 여행 공통정보: 한 줄 입력 + 금액(원)을 같은 줄에 */
+.trip-info-row{display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:8px;align-items:center}
+.trip-info-row input{min-width:0}
+.trip-info-label .trip-info-row{margin-top:5px}
+.trip-info-cost{text-align:right;padding:0 11px;font-weight:700}
+.trip-info-cost::placeholder{font-size:12px;font-weight:600;color:#b7a9ac}
 .trip-days-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
 .trip-days-toolbar h3{font-size:16px;color:#5d474c}
 button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -485,6 +491,7 @@ button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:
 .trip-outside{border-style:dashed;background:#fcfafb}
 @media(max-width:520px){
   .trip-detail-dialog{width:calc(100vw - 16px)}
+  .trip-info-row{grid-template-columns:minmax(0,1fr) 108px;gap:7px}
   .trip-expense-row{grid-template-columns:minmax(0,1fr) auto}
   .trip-expense-row .delete-button{grid-column:2}
   .trip-expense-add .grid{grid-template-columns:1fr}
