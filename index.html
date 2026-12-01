@@ -9,7 +9,7 @@
   <title>가계부 확장ver</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./assets/icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=37">
+  <link rel="stylesheet" href="./style.css?v=38">
 </head>
 <body>
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="app-splash-mark">♥</div><strong>가계부 확장ver</strong></div>
@@ -58,7 +58,7 @@
     <section id="travelView" class="view">
       <article class="panel trip-add-panel">
         <input id="tripTitle" placeholder="여행 이름 또는 목적지">
-        <div class="grid"><input id="tripStart" type="date"><input id="tripEnd" type="date"></div>
+        <div class="grid"><input id="tripStart" type="text" readonly data-date-field="date" placeholder="출발일"><input id="tripEnd" type="text" readonly data-date-field="date" placeholder="도착일"></div>
         <h3 class="trip-form-title">공통 정보</h3>
         <div class="trip-info-row" data-trip-info="flight"><input id="tripFlight" type="text" placeholder="비행기 (예: 12/5 09:20 KE1201 인천→제주)"><input id="tripFlightCost" class="trip-info-cost" data-trip-cost="flight" type="number" inputmode="numeric" min="0" step="1000" placeholder="금액(원)"></div>
         <div class="trip-info-row" data-trip-info="lodging"><input id="tripLodging" type="text" placeholder="숙소 (예: 성산 바다펜션 2박)"><input id="tripLodgingCost" class="trip-info-cost" data-trip-cost="lodging" type="number" inputmode="numeric" min="0" step="1000" placeholder="금액(원)"></div>
@@ -106,7 +106,7 @@
         <form onsubmit="return false">
           <div class="section-heading"><h2>일정 입력</h2><button id="closeScheduleForm" class="dialog-close" type="button" aria-label="닫기">×</button></div>
           <input id="scheduleTitle" placeholder="일정 제목">
-          <div class="grid"><input id="scheduleStartDate" type="date"><input id="scheduleEndDate" type="date"></div>
+          <div class="grid"><input id="scheduleStartDate" type="text" readonly data-date-field="date" placeholder="시작일"><input id="scheduleEndDate" type="text" readonly data-date-field="date" placeholder="종료일"></div>
           <label class="check-line"><input id="scheduleAllDay" type="checkbox" checked> 하루 종일</label>
           <div id="scheduleTimeRow" class="grid" hidden><input id="scheduleStartTime" type="time"><input id="scheduleEndTime" type="time"></div>
           <select id="scheduleTarget" aria-label="일정 대상"></select><select id="scheduleCategory"></select><input id="scheduleLocation" placeholder="장소 (선택)"><textarea id="scheduleMemo" rows="3" placeholder="메모 (선택)"></textarea>
@@ -126,12 +126,12 @@
       <section id="moneyListSection">
         <article id="autoPayPanel" class="panel auto-pay-panel" hidden></article>
         <article class="money-summary-card"><span>이번 달 지출</span><strong id="monthExpenseTotal">0원</strong><small id="monthExpenseCount">0건</small></article>
-        <article class="panel quick-money-panel"><div class="section-heading"><h2>지출 입력</h2><button id="openQuickMoney" class="text-button">빠른 입력</button></div><div class="amount-input-wrap"><input id="moneyAmount" type="number" min="0" step="100" inputmode="numeric" placeholder="0"><span>원</span></div><input id="moneyContent" placeholder="사용한 곳 또는 내용"><div class="grid"><select id="moneyCategory"></select><select id="moneyWriter"></select></div><input id="moneyDate" type="date"><button id="addMoney" class="primary-button">지출 저장</button></article>
+        <article class="panel quick-money-panel"><div class="section-heading"><h2>지출 입력</h2><button id="openQuickMoney" class="text-button">빠른 입력</button></div><div class="amount-input-wrap"><input id="moneyAmount" type="number" min="0" step="100" inputmode="numeric" placeholder="0"><span>원</span></div><input id="moneyContent" placeholder="사용한 곳 또는 내용"><div class="grid"><select id="moneyCategory"></select><select id="moneyWriter"></select></div><input id="moneyDate" type="text" readonly data-date-field="date" placeholder="날짜"><button id="addMoney" class="primary-button">지출 저장</button></article>
         <section class="section-block"><div class="section-heading"><h2>지출 내역</h2><small class="help-text">눌러서 수정·삭제</small></div><div id="moneyMonthNav" class="calendar-header money-month-nav"><button id="moneyListPrev" type="button" aria-label="이전 달">‹</button><h2 id="moneyListMonthTitle"></h2><button id="moneyListNext" type="button" aria-label="다음 달">›</button></div><div id="moneyListSummary" class="money-list-summary"></div><div class="filter-bar money-filter-bar"><input id="moneySearch" placeholder="사용처 검색"><select id="moneyPeriodFilter"><option value="month">월별 보기</option><option value="all">전체 기간</option></select><select id="moneyCategoryFilter"><option value="all">전체 카테고리</option></select></div><div id="moneyList" class="list money-day-list"></div></section>
       </section>
       <section id="moneySummarySection" hidden>
         <article class="monthly-summary-panel">
-          <div class="monthly-summary-header"><button id="moneySummaryPrev" type="button" aria-label="이전 달">‹</button><input id="moneySummaryMonth" type="month"><button id="moneySummaryNext" type="button" aria-label="다음 달">›</button></div>
+          <div class="monthly-summary-header"><button id="moneySummaryPrev" type="button" aria-label="이전 달">‹</button><input id="moneySummaryMonth" type="text" readonly data-date-field="month" placeholder="달 선택"><button id="moneySummaryNext" type="button" aria-label="다음 달">›</button></div>
           <div class="monthly-summary-total"><span>한 달 총지출</span><strong id="moneySummaryTotal">0원</strong><small id="moneySummaryCount">0건</small></div>
         </article>
         <section class="section-block"><div class="section-heading"><h2>카테고리별 지출</h2></div><div id="moneyCategorySummary" class="summary-list"></div></section>
@@ -166,10 +166,18 @@
   <dialog id="categoryDialog" class="category-dialog"><form method="dialog"><div class="section-heading"><h2 id="categoryDialogTitle">카테고리 관리</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><div id="categoryManageList" class="category-manage-list"></div><div class="category-add-row"><input id="newCategoryName" placeholder="새 카테고리 이름"><button id="addCategoryButton" type="button" class="primary-button">추가</button></div><p class="help-text">사용 중인 카테고리를 삭제하면 해당 항목은 ‘미분류’로 이동합니다.</p></form></dialog>
 
 
+  <dialog id="datePickerDialog" class="date-picker-dialog" aria-label="날짜 선택"><form onsubmit="return false">
+    <div class="dp-head"><div class="dp-preview"><span id="dpPreviewLabel">선택한 날짜</span><strong id="dpPreviewValue"></strong></div><button type="button" class="dialog-close" data-close-dialog aria-label="닫기">×</button></div>
+    <div id="dpNav" class="dp-nav"><button id="dpPrevYear" type="button" class="dp-arrow" aria-label="1년 전">«</button><button id="dpPrevMonth" type="button" class="dp-arrow" aria-label="이전 달">‹</button><strong id="dpTitle"></strong><button id="dpNextMonth" type="button" class="dp-arrow" aria-label="다음 달">›</button><button id="dpNextYear" type="button" class="dp-arrow" aria-label="1년 후">»</button></div>
+    <div id="dpWeekdays" class="dp-weekdays"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="dpGrid" class="dp-grid"></div>
+    <div class="dp-foot"><button id="dpClear" type="button" class="dp-clear">지우기</button><button id="dpToday" type="button" class="dp-today">오늘</button><button type="button" class="dp-cancel" data-close-dialog>취소</button></div>
+  </form></dialog>
+
   <dialog id="trashDialog" class="category-dialog"><form onsubmit="return false"><div class="section-heading"><h2>휴지통</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><div id="trashList" class="list trash-list"></div><p class="help-text">30일이 지난 항목은 자동으로 완전히 삭제됩니다.</p></form></dialog>
 
   <dialog id="parkingDialog" class="category-dialog"><form onsubmit="return false"><div class="section-heading"><h2 id="parkingDialogTitle">주차 기록</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><p class="help-text">어떤 차를 주차했나요?</p><div id="parkingDialogCars" class="parking-dialog-cars"></div></form></dialog>
 
   <dialog id="calendarDialog" class="category-dialog"><form onsubmit="return false"><div class="section-heading"><h2>캘린더에 추가</h2><button type="button" class="dialog-close" data-close-dialog>×</button></div><p class="help-text calendar-help">갤럭시는 ‘휴대폰 캘린더로 보내기’를 누른 뒤 공유 목록에서 삼성 캘린더를 선택하세요. Google 캘린더는 등록 화면이 바로 열립니다.</p><div class="calendar-choice-actions"><button id="shareDeviceCalendar" type="button" class="primary-button">휴대폰 캘린더로 보내기</button><button id="openGoogleCalendar" type="button" class="secondary-button">Google 캘린더로 열기</button></div></form></dialog>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./app.js?v=37"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./config.js"></script><script src="./app.js?v=38"></script>
 </body></html>

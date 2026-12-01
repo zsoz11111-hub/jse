@@ -7,6 +7,108 @@ function toast(msg){els.toast.textContent=msg;els.toast.hidden=false;clearTimeou
 function iso(d=new Date()){return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 function fmtDate(v){if(!v)return "";const [y,m,d]=String(v).slice(0,10).split("-").map(Number);const day=["일","월","화","수","목","금","토"][new Date(y,m-1,d).getDay()];return `${y}년${m}월${d}일(${day})`}
 function money(v){return `${Number(v||0).toLocaleString("ko-KR")}원`}
+/* ── V38 커스텀 달력 ─────────────────────────────────────────────────────
+   안드로이드 WebView 가 띄우던 기본 초록 달력 대신 앱 색(버건디·아이보리)에 맞춘
+   달력 팝업을 씁니다. 입력칸의 value 는 예전처럼 "2026-12-01"(달은 "2026-12")로
+   읽고 쓰고, 화면에는 "2026.12.01 (화)" 처럼 보기 좋게 보여 줍니다.          */
+const DP_WEEK=["일","월","화","수","목","금","토"];
+const DP_NATIVE_VALUE_SET=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,"value").set;
+const dpState={input:null,mode:"date",view:new Date(),picked:""};
+function dpDateLabel(v){if(!v)return "";const [y,m,d]=String(v).slice(0,10).split("-").map(Number);if(!y||!m||!d)return "";return `${y}.${String(m).padStart(2,"0")}.${String(d).padStart(2,"0")} (${DP_WEEK[new Date(y,m-1,d).getDay()]})`}
+function dpMonthLabel(v){const [y,m]=String(v||"").split("-").map(Number);return y&&m?`${y}년 ${m}월`:""}
+function dpNormalize(v,mode){
+  const s=String(v??"").trim();
+  if(mode==="month"){const m=/^(\d{4})-(\d{1,2})/.exec(s);if(!m)return "";const mo=Number(m[2]);return mo>=1&&mo<=12?`${m[1]}-${String(mo).padStart(2,"0")}`:""}
+  const m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);if(!m)return "";const mo=Number(m[2]),d=Number(m[3]);
+  return mo>=1&&mo<=12&&d>=1&&d<=31?`${m[1]}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`:"";
+}
+/* 입력칸의 value 는 날짜 문자열 그대로 두고, 화면 글자만 예쁘게 바꿉니다. */
+function dpApply(input,raw){
+  const mode=input.dataset.dateMode==="month"?"month":"date",v=dpNormalize(raw,mode);
+  input.dataset.dv=v;
+  try{DP_NATIVE_VALUE_SET.call(input,v?(mode==="month"?dpMonthLabel(v):dpDateLabel(v)):"")}catch(e){}
+  input.classList.toggle("has-date",!!v);
+}
+function setupDateField(input,mode="date"){
+  if(!input||input.dataset.dateReady==="1")return input;
+  input.dataset.dateReady="1";input.dataset.dateMode=mode;
+  input.type="text";input.readOnly=true;input.classList.add("date-field");input.setAttribute("aria-haspopup","dialog");input.setAttribute("role","button");
+  const init=input.value||"";
+  Object.defineProperty(input,"value",{configurable:true,get(){return this.dataset.dv||""},set(v){dpApply(this,v)}});
+  dpApply(input,init);
+  input.addEventListener("click",()=>openDatePicker(input));
+  input.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "||e.key==="ArrowDown"){e.preventDefault();openDatePicker(input)}});
+  return input;
+}
+function setupDateFields(root=document){root.querySelectorAll("input[data-date-field]").forEach(el=>setupDateField(el,el.dataset.dateField==="month"?"month":"date"))}
+function openDatePicker(input){
+  if(!input)return;
+  const mode=input.dataset.dateMode==="month"?"month":"date",cur=input.value||"";
+  let base=cur?new Date(`${mode==="month"?`${cur}-01`:cur}T00:00:00`):new Date();
+  if(Number.isNaN(base.getTime()))base=new Date();
+  dpState.input=input;dpState.mode=mode;dpState.picked=cur;dpState.view=new Date(base.getFullYear(),base.getMonth(),1);
+  renderDatePicker();
+  const dlg=$("#datePickerDialog");if(dlg&&!dlg.hasAttribute("open"))dlg.showModal();
+}
+function renderDatePicker(){
+  const dlg=$("#datePickerDialog"),grid=$("#dpGrid"),title=$("#dpTitle"),week=$("#dpWeekdays"),nav=$("#dpNav");
+  if(!dlg||!grid||!title)return;
+  const {mode,view,picked}=dpState,month=mode==="month",y=view.getFullYear(),m=view.getMonth(),today=iso();
+  $("#dpPreviewLabel").textContent=month?"선택한 달":"선택한 날짜";
+  $("#dpPreviewValue").textContent=picked?(month?dpMonthLabel(picked):dpDateLabel(picked)):"선택 안 함";
+  $("#dpToday").textContent=month?"이번 달":"오늘";
+  title.textContent=month?`${y}년`:`${y}년 ${m+1}월`;
+  week.hidden=month;
+  if(nav){nav.classList.toggle("month-mode",month);$("#dpPrevMonth").hidden=month;$("#dpNextMonth").hidden=month}
+  grid.className=`dp-grid${month?" dp-month-grid":""}`;grid.innerHTML="";
+  if(month){
+    for(let i=0;i<12;i++){
+      const key=`${y}-${String(i+1).padStart(2,"0")}`,b=document.createElement("button");b.type="button";b.className="dp-month";b.textContent=`${i+1}월`;
+      if(key===picked)b.classList.add("selected");
+      if(key===today.slice(0,7))b.classList.add("today");
+      b.onclick=()=>dpPick(key);grid.append(b);
+    }
+    return;
+  }
+  const first=new Date(y,m,1),start=new Date(y,m,1-first.getDay());
+  for(let i=0;i<42;i++){
+    const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),key=iso(d),b=document.createElement("button");
+    b.type="button";
+    b.className=`dp-day${d.getMonth()!==m?" other":""}${key===today?" today":""}${key===picked?" selected":""}${d.getDay()===0?" sun":""}${d.getDay()===6?" sat":""}`;
+    b.textContent=d.getDate();b.dataset.date=key;b.setAttribute("aria-label",dpDateLabel(key));
+    if(key===today)b.setAttribute("aria-current","date");
+    b.onclick=()=>dpPick(key);grid.append(b);
+  }
+}
+function dpShift(years=0,months=0){const v=dpState.view;dpState.view=new Date(v.getFullYear()+years,v.getMonth()+months,1);renderDatePicker()}
+function dpPick(key){
+  const input=dpState.input;
+  dpState.picked=key;
+  const dlg=$("#datePickerDialog");if(dlg&&dlg.hasAttribute("open"))dlg.close();
+  dpState.input=null;
+  if(!input)return renderDatePicker();
+  input.value=key;
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+function dpClear(){
+  const input=dpState.input;dpState.picked="";
+  const dlg=$("#datePickerDialog");if(dlg&&dlg.hasAttribute("open"))dlg.close();
+  dpState.input=null;
+  if(!input)return renderDatePicker();
+  input.value="";
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+function initDatePicker(){
+  if(!$("#datePickerDialog"))return;
+  $("#dpPrevYear").onclick=()=>dpShift(-1,0);
+  $("#dpPrevMonth").onclick=()=>dpShift(0,-1);
+  $("#dpNextMonth").onclick=()=>dpShift(0,1);
+  $("#dpNextYear").onclick=()=>dpShift(1,0);
+  $("#dpToday").onclick=()=>dpPick(dpState.mode==="month"?iso().slice(0,7):iso());
+  $("#dpClear").onclick=dpClear;
+}
 function currentName(){return state.profile==="one"?state.settings.partner_one:state.settings.partner_two}
 function escapeICS(v=""){return String(v).replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;")}
 function localCalendarKey(item){return `calendar_saved_${item.source}_${item.id}`}
@@ -125,6 +227,7 @@ function editField(label,id,type="text",value="",options=null,rows=4){
   let input;
   if(options){input=document.createElement("select");options.forEach(o=>input.add(new Option(o,o)));input.value=value||options[0]||""}
   else if(type==="textarea"){input=document.createElement("textarea");input.rows=rows;input.value=value||""}
+  else if(type==="date"){input=document.createElement("input");input.dataset.dateField="date";setupDateField(input,"date");input.value=value??""}
   else{input=document.createElement("input");input.type=type;input.value=value??""}
   input.id=id;wrap.append(input);return wrap
 }
@@ -269,7 +372,9 @@ function renderTripDayInputs(){
   dates.forEach((date,i)=>box.append(tripDayInputCard(date,i)));
 }
 function resetTripForm(){
-  ["#tripTitle","#tripStart","#tripEnd","#tripFlight","#tripFlightCost","#tripLodging","#tripLodgingCost","#tripTransport","#tripTransportCost","#tripMemo"].forEach(s=>{const el=$(s);if(el)el.value=""});
+  ["#tripTitle","#tripFlight","#tripFlightCost","#tripLodging","#tripLodgingCost","#tripTransport","#tripTransportCost","#tripMemo"].forEach(s=>{const el=$(s);if(el)el.value=""});
+  // 출발·도착은 비우지 않고 오늘 날짜(KST)로 채워 둡니다.
+  ["#tripStart","#tripEnd"].forEach(s=>{const el=$(s);if(el)el.value=iso()});
   state.tripDayDraft={};state.tripDaysOpen=false;renderTripDayInputs();
 }
 /* 일일 정보 초안을 저장합니다. travel_plans 를 먼저 넣어 받은 여행 id 로 묶습니다.
@@ -771,10 +876,11 @@ function renderAutoPay(force){
   if(!access){panel.hidden=false;panel.innerHTML='<div class="section-heading"><h2>결제 알림 자동 인식</h2></div><p class="help-text">은행·카드·페이 앱의 결제 알림을 모아두면, 검토해서 가계부에 저장하거나 무시할 수 있어요.</p><button type="button" class="secondary-button" id="autoPayEnable">알림 접근 허용하러 가기</button>';$("#autoPayEnable").onclick=()=>AndroidBridge.openPaymentAccessSettings();return}
   if(!items.length&&!ignored.length){panel.hidden=true;panel.innerHTML="";return}
   panel.hidden=false;panel.innerHTML=`<div class="section-heading"><h2>자동으로 찾은 지출 ${items.length}건</h2>${items.length?'<button type="button" class="text-button" id="autoPayDismissAll">모두 무시</button>':""}</div><div class="auto-pay-list"></div>`;
-  if(ignored.length){const box=document.createElement("details");box.className="auto-pay-ignored";box.open=!!state.autoPayIgnoredOpen;box.ontoggle=()=>state.autoPayIgnoredOpen=box.open;box.innerHTML=`<summary>인식 못 한 결제 알림 ${ignored.length}건</summary><p class="help-text">결제인데 지출로 못 잡은 알림이 있으면 [지출로 추가]를 누르세요. 자주 놓치면 아래에서 이 앱을 절전에서 빼주세요.</p><div class="auto-pay-ignored-list"></div><div class="auto-pay-ignored-actions"><button type="button" class="secondary-button ap-battery">배터리 설정 열기</button><button type="button" class="secondary-button ap-clear">목록 비우기</button></div>`;const il=box.querySelector(".auto-pay-ignored-list");ignored.forEach(it=>{const d=new Date(it.time),row=document.createElement("div");row.className="auto-pay-ignored-row";row.innerHTML='<div><div class="auto-pay-source"></div><div class="auto-pay-raw"></div></div><button type="button" class="small-button">지출로 추가</button>';row.querySelector(".auto-pay-source").textContent=`${it.app} · ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} · ${it.reason||""}`;row.querySelector(".auto-pay-raw").textContent=it.text;row.querySelector("button").onclick=()=>{AndroidBridge.restoreIgnoredPayment(it.id);renderAutoPay(true)};il.append(row)});box.querySelector(".ap-battery").onclick=()=>AndroidBridge.openBatterySettings();box.querySelector(".ap-clear").onclick=()=>{if(!confirm("인식 못 한 알림 목록을 비울까요?"))return;AndroidBridge.clearIgnoredPayments();renderAutoPay(true)};panel.append(box)}
+  if(ignored.length){const box=document.createElement("details");box.className="auto-pay-ignored";box.open=!!state.autoPayIgnoredOpen;box.ontoggle=()=>state.autoPayIgnoredOpen=box.open;box.innerHTML=`<summary>인식 못 한 결제 알림 ${ignored.length}건</summary><div class="auto-pay-ignored-head"><p class="help-text">결제인데 지출로 못 잡은 알림이 있으면 [지출로 추가]를 누르세요. 자주 놓치면 아래에서 이 앱을 절전에서 빼주세요.</p><button type="button" class="text-button ap-clear">목록 비우기</button></div><div class="auto-pay-ignored-list"></div><div class="auto-pay-ignored-actions"><button type="button" class="secondary-button ap-battery">배터리 설정 열기</button></div>`;const il=box.querySelector(".auto-pay-ignored-list");ignored.forEach(it=>{const d=new Date(it.time),row=document.createElement("div");row.className="auto-pay-ignored-row";row.innerHTML='<div><div class="auto-pay-source"></div><div class="auto-pay-raw"></div></div><button type="button" class="small-button">지출로 추가</button>';row.querySelector(".auto-pay-source").textContent=`${it.app} · ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} · ${it.reason||""}`;row.querySelector(".auto-pay-raw").textContent=it.text;row.querySelector("button").onclick=()=>{AndroidBridge.restoreIgnoredPayment(it.id);renderAutoPay(true)};il.append(row)});box.querySelector(".ap-battery").onclick=()=>AndroidBridge.openBatterySettings();box.querySelector(".ap-clear").onclick=()=>{if(!confirm("인식 못 한 알림 목록을 비울까요?"))return;AndroidBridge.clearIgnoredPayments();renderAutoPay(true)};panel.append(box)}
   const list=panel.querySelector(".auto-pay-list"),cats=state.expenseCategories.length?state.expenseCategories:[{name:"미분류"}];
   items.forEach(it=>{const d=new Date(it.time),row=document.createElement("div");row.className="auto-pay-item";
-    row.innerHTML='<div class="auto-pay-source"></div><div class="auto-pay-raw"></div><div class="auto-pay-fields"><input class="ap-content" placeholder="사용처"><input class="ap-amount" type="number" inputmode="numeric" placeholder="금액"><select class="ap-cat"></select><input class="ap-date" type="date"></div><div class="auto-pay-actions"><button type="button" class="secondary-button ap-skip">무시</button><button type="button" class="primary-button ap-save">저장</button></div>';
+    row.innerHTML='<div class="auto-pay-source"></div><div class="auto-pay-raw"></div><div class="auto-pay-fields"><input class="ap-content" placeholder="사용처"><input class="ap-amount" type="number" inputmode="numeric" placeholder="금액"><select class="ap-cat"></select><input class="ap-date" data-date-field="date" placeholder="날짜"></div><div class="auto-pay-actions"><button type="button" class="secondary-button ap-skip">무시</button><button type="button" class="primary-button ap-save">저장</button></div>';
+    setupDateFields(row);
     row.querySelector(".auto-pay-source").textContent=`${it.app} · ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
     row.querySelector(".auto-pay-raw").textContent=it.text;row.querySelector(".ap-content").value=it.merchant||"";row.querySelector(".ap-amount").value=it.amount||"";row.querySelector(".ap-date").value=iso(d);
     const sel=row.querySelector(".ap-cat");cats.forEach(c=>sel.add(new Option(c.name,c.name)));sel.value=guessExpenseCategory(`${it.merchant} ${it.text}`);
@@ -848,6 +954,9 @@ function moveNav(i,d){const o=navOrder(),j=i+d;if(j<0||j>=o.length)return;[o[i],
 function renderNavOrderList(){const box=$("#navOrderList");if(!box)return;const o=navOrder();box.innerHTML="";o.forEach((v,i)=>{const src=document.querySelector(`.bottom-nav [data-view="${v}"]`);const row=document.createElement("div");row.className="nav-order-row";row.innerHTML=`<span class="nav-order-icon">${src?.querySelector("span")?.textContent||""}</span><span class="nav-order-name">${src?.querySelector("small")?.textContent||v}</span><button type="button" class="nav-order-btn" aria-label="위로" ${i===0?"disabled":""}>▲</button><button type="button" class="nav-order-btn" aria-label="아래로" ${i===o.length-1?"disabled":""}>▼</button>`;const [up,down]=row.querySelectorAll("button");up.onclick=()=>moveNav(i,-1);down.onclick=()=>moveNav(i,1);box.appendChild(row)})}
 function initLook(){const box=$("#themeChoices");if(box){box.innerHTML="";THEMES.forEach(([id,name,color])=>{const b=document.createElement("button");b.type="button";b.className="theme-swatch";b.dataset.theme=id;b.innerHTML=`<span style="background:${color}"></span><small>${name}</small>`;b.onclick=()=>{lsSet("bg_theme",id);applyTheme(id)};box.appendChild(b)})}applyTheme(lsGet("bg_theme")||"pink");applyNavOrder();const r=$("#resetNavOrder");if(r)r.onclick=()=>{lsSet("nav_order",null);applyNavOrder();toast("기본 순서로 되돌렸어요.")}}
 initLook();
+setupDateFields();
+initDatePicker();
+resetTripForm();
 $("#moneyDate").value=iso();els.today.textContent=new Intl.DateTimeFormat("ko-KR",{year:"numeric",month:"long",day:"numeric",weekday:"long"}).format(new Date());initAuth();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js"));
 
