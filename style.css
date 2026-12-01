@@ -503,3 +503,64 @@ button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:
   .trip-exp-inline-grid{grid-template-columns:minmax(0,1fr) auto}
   .trip-total-card strong{font-size:23px}
 }
+
+/* V38 앱 톤 커스텀 달력 + 인식 못 한 알림 목록 비우기 버튼 위치 */
+.date-field{
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394606a' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M8 3v4M16 3v4M3 11h18'/%3E%3C/svg%3E") no-repeat right 12px center/17px;
+  padding-right:38px!important;
+  color:#5f454b;
+  font-weight:700;
+  letter-spacing:-.01em;
+  cursor:pointer;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.date-field::placeholder{color:#b7a9ac;font-weight:600;letter-spacing:0}
+.date-field:focus{border-color:#c99da5;box-shadow:0 0 0 3px rgba(183,121,132,.14)}
+.schedule-entry-inline .date-field{height:52px;padding:0 14px;line-height:52px;text-align:left}
+.auto-pay-fields .date-field{padding-right:32px!important;background-position:right 9px center;background-size:15px}
+.monthly-summary-header .date-field{text-align:center;font-weight:800;padding-right:32px!important;background-position:right 9px center;background-size:15px}
+
+.date-picker-dialog{width:min(calc(100% - 24px),360px);max-width:360px;margin:auto;padding:0;border:0;border-radius:24px;background:#fffdfd;color:#302a2b;box-shadow:0 22px 70px rgba(47,29,34,.28)}
+.date-picker-dialog::backdrop{background:rgba(30,20,23,.44)}
+.date-picker-dialog form{padding:18px 16px 14px}
+.date-picker-dialog[open]{animation:dpIn .16s ease-out}
+@keyframes dpIn{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.dp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.dp-preview span{display:block;color:#a56c76;font-size:11px;font-weight:800;letter-spacing:.06em}
+.dp-preview strong{display:block;margin-top:3px;font-size:20px;color:#4c3c40;letter-spacing:-.01em}
+.dp-head .dialog-close{width:34px;height:34px;font-size:24px}
+.dp-nav{display:grid;grid-template-columns:34px 34px 1fr 34px 34px;align-items:center;gap:4px;margin:12px 0 4px}
+.dp-nav.month-mode{grid-template-columns:38px 1fr 38px}
+.dp-arrow{height:34px;padding:0;border:1px solid #eadbdd;border-radius:11px;background:#fff;color:#94606a;font-size:19px;line-height:1;box-shadow:0 4px 12px rgba(96,56,64,.05)}
+.dp-arrow:active{background:#f6eaec}
+.dp-nav strong{text-align:center;font-size:16px;color:#4c3c40}
+.dp-weekdays{display:grid;grid-template-columns:repeat(7,1fr);padding:6px 0 2px;color:#a3949a;font-size:11px;font-weight:800;text-align:center}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:2px}
+.dp-day{height:40px;padding:0;border:0;border-radius:12px;background:transparent;color:#3f3538;font-size:14px;font-weight:700}
+.dp-day.other{color:#cfc5c7;font-weight:600}
+.dp-day.sun{color:#b8717c}
+.dp-day.sat{color:#7b86a0}
+.dp-day.other.sun,.dp-day.other.sat{color:#cfc5c7}
+.dp-day.today{background:#f6eaec;box-shadow:inset 0 0 0 1px #e2c7cc}
+.dp-day.selected{background:#94606a;color:#fff;box-shadow:0 8px 18px rgba(148,96,106,.28)}
+.dp-day:active{background:#f1e2e5}
+.dp-month-grid{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.dp-month{height:46px;border:1px solid #eee1e3;border-radius:13px;background:#fff;color:#4c3c40;font-size:14px;font-weight:800}
+.dp-month.today{border-color:#d8b4bb;background:#fbf3f4}
+.dp-month.selected{border-color:#94606a;background:#94606a;color:#fff}
+.dp-foot{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid #f2e7e9}
+.dp-clear{flex:0 0 auto;padding:6px 2px;border:0;background:transparent;color:#a56c76;font-size:13px;font-weight:700}
+.dp-today{margin-left:auto;height:38px;padding:0 14px;border:1px solid #d8bdc2;border-radius:12px;background:#fff;color:#895a62;font-size:13px;font-weight:800}
+.dp-cancel{height:38px;padding:0 14px;border:0;border-radius:12px;background:#f6eaec;color:#7d4f58;font-size:13px;font-weight:800}
+
+.auto-pay-ignored-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px;margin-top:6px}
+.auto-pay-ignored-head .help-text{order:2;flex:1 1 100%;margin:0}
+.auto-pay-ignored-head .ap-clear{order:1;flex:0 0 auto;padding:2px 0;font-size:12px;white-space:nowrap}
+.auto-pay-fields .ap-date{grid-column:1/-1}
+.auto-pay-ignored-actions{grid-template-columns:1fr}
+@media(max-width:420px){
+  .date-picker-dialog{width:calc(100% - 20px)}
+  .dp-day{height:38px}
+  .dp-preview strong{font-size:18px}
+}
