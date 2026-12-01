@@ -550,13 +550,14 @@ button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:
 .dp-month.today{border-color:#d8b4bb;background:#fbf3f4}
 .dp-month.selected{border-color:#94606a;background:#94606a;color:#fff}
 .dp-foot{display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid #f2e7e9}
-.dp-clear{flex:0 0 auto;padding:6px 2px;color:#a56c76;font-size:13px}
+.dp-clear{flex:0 0 auto;padding:6px 2px;border:0;background:transparent;color:#a56c76;font-size:13px;font-weight:700}
 .dp-today{margin-left:auto;height:38px;padding:0 14px;border:1px solid #d8bdc2;border-radius:12px;background:#fff;color:#895a62;font-size:13px;font-weight:800}
 .dp-cancel{height:38px;padding:0 14px;border:0;border-radius:12px;background:#f6eaec;color:#7d4f58;font-size:13px;font-weight:800}
 
-.auto-pay-ignored-head{display:flex;align-items:flex-start;gap:10px;margin-top:8px}
-.auto-pay-ignored-head .help-text{flex:1 1 auto;margin:0}
-.auto-pay-ignored-head .ap-clear{flex:0 0 auto;padding:2px 0;font-size:12px;white-space:nowrap}
+.auto-pay-ignored-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px;margin-top:6px}
+.auto-pay-ignored-head .help-text{order:2;flex:1 1 100%;margin:0}
+.auto-pay-ignored-head .ap-clear{order:1;flex:0 0 auto;padding:2px 0;font-size:12px;white-space:nowrap}
+.auto-pay-fields .ap-date{grid-column:1/-1}
 .auto-pay-ignored-actions{grid-template-columns:1fr}
 @media(max-width:420px){
   .date-picker-dialog{width:calc(100% - 20px)}
