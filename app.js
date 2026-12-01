@@ -141,7 +141,7 @@ function openEditDialog(type,x){
     }else{
       TRIP_INFO_KEYS.forEach(([key,col,costCol])=>form.append(tripInfoEditField(key,x[col]||"",x[costCol])));
     }
-    form.append(editField("여행 전체 메모","editMemo","textarea",x.memo||""));
+    form.append(editField("여행 전체 메모","editMemo","text",oneLine(x.memo)));
   }else if(type==="schedule"){
     const cats=(state.scheduleCategories.length?state.scheduleCategories.map(c=>c.name):["미분류"]);if(x.category&&!cats.includes(x.category))cats.push(x.category);
     form.append(editField("일정 제목","editName","text",x.title),editField("시작 날짜","editStart","date",x.start_date||""),editField("종료 날짜","editEnd","date",x.end_date||x.start_date||""),editField("일정 대상","editTarget","select",x.target_person||x.writer||"모두",[state.settings.partner_one,state.settings.partner_two,"모두"]));
@@ -214,6 +214,9 @@ function renderShopping(){
   els.shoppingList.innerHTML="";if(!list.length){els.shoppingList.innerHTML='<div class="empty">조건에 맞는 장보기 항목이 없습니다.</div>';return}
   list.forEach(x=>{const row=document.createElement("div");row.className=`list-item ${x.completed?"done":""}`;const check=document.createElement("button");check.className="check-button";check.textContent=x.completed?"✓":"";check.onclick=()=>toggleShopping(x);const body=document.createElement("div");body.innerHTML="<strong></strong><div class='meta'></div>";body.querySelector("strong").textContent=x.item_name;body.querySelector(".meta").textContent=[x.quantity,x.store,x.writer].filter(Boolean).join(" · ");const actions=document.createElement("div");actions.className="item-actions";const edit=editButton(()=>editShopping(x));const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("shopping_items",x.id);actions.append(edit,del);row.append(check,body,actions);els.shoppingList.append(row)})
 }
+/* 비행기·숙소·교통편, 여행 전체 메모, 날짜별 메모, 지출 내용은 모두 한 줄이라
+   예전에 여러 줄로 저장된 값은 줄바꿈을 공백 한 칸으로 펴서 보여 줍니다. */
+function oneLine(v){return String(v==null?"":v).replace(/\s*[\r\n]+\s*/g," ").trim()}
 /* ── 여행 추가 폼: 공통 정보 + 일일 정보(접기/펼치기) ──────────────────────────
    일일 정보는 처음엔 접혀 있고, 시작일~종료일로 Day1~DayN 칸을 만듭니다.
    입력한 값은 state.tripDayDraft 에 날짜별로 남겨 두어 날짜를 바꿔도 지워지지 않습니다. */
@@ -242,7 +245,7 @@ function tripDayInputCard(date,index){
   const left=document.createElement("div");left.innerHTML="<strong></strong><div class='meta'></div>";
   left.querySelector("strong").textContent=`Day ${index+1}`;left.querySelector(".meta").textContent=fmtDate(date);
   head.append(left);card.append(head);
-  const memo=document.createElement("textarea");memo.className="trip-day-memo trip-day-input-memo";memo.rows=2;memo.placeholder="이날 일정·메모";memo.value=d.memo||"";
+  const memo=document.createElement("input");memo.type="text";memo.className="trip-day-memo trip-day-input-memo";memo.placeholder="이날 일정·메모 (한 줄)";memo.value=oneLine(d.memo);
   card.append(memo);
   const list=document.createElement("div");list.className="trip-day-expenses";card.append(list);
   d.expenses.forEach(row=>tripDayInputExpense(row,list));
@@ -507,7 +510,7 @@ function tripCommonCard(trip){
     });
   }
   const memoLabel=document.createElement("label");memoLabel.className="trip-info-label";memoLabel.textContent="여행 전체 메모";
-  const memo=document.createElement("textarea");memo.id="tripDetailMemo";memo.rows=3;memo.placeholder="준비물처럼 여행 전체에 해당하는 메모";memo.value=trip.memo||"";
+  const memo=document.createElement("input");memo.type="text";memo.id="tripDetailMemo";memo.className="trip-detail-memo";memo.placeholder="준비물처럼 여행 전체에 해당하는 메모 (한 줄)";memo.value=oneLine(trip.memo);
   memoLabel.append(memo);sec.append(memoLabel);
   const save=document.createElement("button");save.type="button";save.className="secondary-button";save.textContent="공통 정보 저장";
   save.onclick=()=>saveTripCommon(trip.id,save);sec.append(save);
@@ -597,7 +600,7 @@ function tripDayCard(trip,date,index,allExpenses){
   right.append(sum,caret);head.append(left,right);card.append(head);
   const body=document.createElement("div");body.className="trip-day-body";body.hidden=!open;card.append(body);
   head.onclick=()=>setTripDayCardOpen(card,!tripDayBodyOpen(card));
-  const memo=document.createElement("textarea");memo.className="trip-day-memo";memo.rows=3;memo.placeholder="이날 일정·메모 (여러 줄 입력 가능)";memo.value=tripDayMemo(trip,date);
+  const memo=document.createElement("input");memo.type="text";memo.className="trip-day-memo";memo.placeholder="이날 일정·메모 (한 줄)";memo.value=oneLine(tripDayMemo(trip,date));
   body.append(memo);
   const save=document.createElement("button");save.type="button";save.className="small-button trip-day-memo-save";save.textContent="이날 메모 저장";
   save.onclick=()=>saveTripDayMemo(trip.id,date,card,save);body.append(save);
@@ -627,7 +630,8 @@ function fillExpenseCatSelect(sel,preferred){
 function tripExpenseForm(trip,date){
   const form=document.createElement("div");form.className="trip-expense-add";
   const content=document.createElement("input");content.className="trip-exp-content";content.placeholder="이날 지출 내용 (예: 점심)";
-  const grid=document.createElement("div");grid.className="grid";
+  /* 금액과 여행(카테고리) 칸은 줄을 나누지 않고, 금액 오른쪽에 작은 칸으로 붙입니다. */
+  const grid=document.createElement("div");grid.className="trip-exp-amount-row";
   const amount=document.createElement("input");amount.className="trip-exp-amount";amount.type="number";amount.min="0";amount.step="100";amount.inputMode="numeric";amount.placeholder="금액(원)";
   const cat=document.createElement("select");cat.className="trip-exp-cat";cat.setAttribute("aria-label","지출 카테고리");fillExpenseCatSelect(cat,"여행");
   grid.append(amount,cat);
