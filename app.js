@@ -1,7 +1,7 @@
 const cfg=window.APP_CONFIG;
 const sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7),dayPlans:[],dayPlansError:null,tripDetailId:null,tripSqlChecked:false,tripSqlNeed:false};
+const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7),dayPlans:[],dayPlansError:null,tripDetailId:null,tripSqlChecked:false,tripSqlNeed:false,tripInfoSqlChecked:false,tripInfoSqlNeed:false,tripDaysOpen:false,tripDayDraft:{},tripDayCollapsed:new Set()};
 const els={profileScreen:$("#profileScreen"),app:$("#app"),toast:$("#toast"),oneName:$("#profileOneName"),twoName:$("#profileTwoName"),today:$("#todayText"),pageTitle:$("#pageTitle"),welcome:$("#welcomeName"),shoppingCount:$("#shoppingCount"),tripCount:$("#tripCount"),scheduleCount:$("#scheduleCount"),homeExpenseTotal:$("#homeExpenseTotal"),homeSchedules:$("#homeSchedules"),homeTrips:$("#homeTrips"),shoppingList:$("#shoppingList"),tripList:$("#tripList"),scheduleList:$("#scheduleList"),pastScheduleList:$("#pastScheduleList"),scheduleFilters:$("#scheduleFilters"),scheduleCalendar:$("#scheduleCalendar"),calendarDayEvents:$("#calendarDayEvents"),currentProfile:$("#currentProfileText"),moneyWriter:$("#moneyWriter"),moneyList:$("#moneyList"),monthExpenseTotal:$("#monthExpenseTotal"),monthExpenseCount:$("#monthExpenseCount"),moneyCategorySummary:$("#moneyCategorySummary"),moneyWriterSummary:$("#moneyWriterSummary")};
 function toast(msg){els.toast.textContent=msg;els.toast.hidden=false;clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>els.toast.hidden=true,2500)}
 function iso(d=new Date()){return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
@@ -27,6 +27,7 @@ async function loadAll(){
   const failed=qs.some((q,i)=>q.error&&i!==8);
   if(failed){clearTimeout(state.loadRetryTimer);state.loadRetryTimer=setTimeout(loadAll,15000);if(!state.loadFailNotified){state.loadFailNotified=true;toast("인터넷 연결이 불안정해 일부 내용을 새로 불러오지 못했어요. 잠시 후 자동으로 다시 불러올게요.")}}
   else state.loadFailNotified=false;
+  await checkTripInfoSql();syncTripInfoForm();
   renderAll();
   if(!failed){syncDeviceCalendar();maybeImportDeviceCalendar()}
   checkPendingPayments();
@@ -119,11 +120,11 @@ function renderMini(container,list,emptyText){container.innerHTML="";if(!list.le
 async function addShopping(){const item=$("#shopItem").value.trim();if(!item)return toast("살 물건을 입력하세요.");const {error}=await sb.from("shopping_items").insert({item_name:item,quantity:$("#shopQty").value.trim()||null,store:$("#shopStore").value||null,completed:false,writer:currentName()});if(error)return toast("추가하지 못했습니다.");$("#shopItem").value="";$("#shopQty").value="";await loadAll()}
 async function toggleShopping(item){await sb.from("shopping_items").update({completed:!item.completed}).eq("id",item.id);await loadAll()}
 
-function editField(label,id,type="text",value="",options=null){
+function editField(label,id,type="text",value="",options=null,rows=4){
   const wrap=document.createElement("label");wrap.textContent=label;
   let input;
   if(options){input=document.createElement("select");options.forEach(o=>input.add(new Option(o,o)));input.value=value||options[0]||""}
-  else if(type==="textarea"){input=document.createElement("textarea");input.rows=4;input.value=value||""}
+  else if(type==="textarea"){input=document.createElement("textarea");input.rows=rows;input.value=value||""}
   else{input=document.createElement("input");input.type=type;input.value=value??""}
   input.id=id;wrap.append(input);return wrap
 }
@@ -134,7 +135,13 @@ function openEditDialog(type,x){
   if(type==="shopping"){
     form.append(editField("물건 이름","editName","text",x.item_name),editField("수량","editQuantity","text",x.quantity||""),editField("구매 장소","editStore","text",x.store||""));
   }else if(type==="travel"){
-    form.append(editField("여행 이름 또는 목적지","editName","text",x.title),editField("시작 날짜","editStart","date",x.start_date||""),editField("종료 날짜","editEnd","date",x.end_date||x.start_date||""),editField("여행 메모","editMemo","textarea",x.memo||""));
+    form.append(editField("여행 이름 또는 목적지","editName","text",x.title),editField("시작 날짜","editStart","date",x.start_date||""),editField("종료 날짜","editEnd","date",x.end_date||x.start_date||""));
+    if(state.tripInfoSqlNeed){
+      const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent=TRIP_INFO_SQL_HINT;form.append(hint);
+    }else{
+      form.append(editField("비행기","editFlight","textarea",x.flight_info||"",null,2),editField("숙소","editLodging","textarea",x.lodging_info||"",null,2),editField("교통편","editTransport","textarea",x.transport_info||"",null,2));
+    }
+    form.append(editField("여행 전체 메모","editMemo","textarea",x.memo||""));
   }else if(type==="schedule"){
     const cats=(state.scheduleCategories.length?state.scheduleCategories.map(c=>c.name):["미분류"]);if(x.category&&!cats.includes(x.category))cats.push(x.category);
     form.append(editField("일정 제목","editName","text",x.title),editField("시작 날짜","editStart","date",x.start_date||""),editField("종료 날짜","editEnd","date",x.end_date||x.start_date||""),editField("일정 대상","editTarget","select",x.target_person||x.writer||"모두",[state.settings.partner_one,state.settings.partner_two,"모두"]));
@@ -157,12 +164,20 @@ async function saveEditedItem(){
     table="shopping_items";payload={item_name:name,quantity:$("#editQuantity").value.trim()||null,store:$("#editStore").value.trim()||null};
   }else if(e.type==="travel"){
     const start=$("#editStart").value,end=$("#editEnd").value||start;if(start&&end<start)return toast("종료 날짜를 확인하세요.");table="travel_plans";payload={title:name,start_date:start||null,end_date:end||null,memo:$("#editMemo").value.trim()||null};
+    Object.assign(payload,tripInfoPayload({flight:"#editFlight",lodging:"#editLodging",transport:"#editTransport"}));
   }else if(e.type==="schedule"){
     const start=$("#editStart").value,end=$("#editEnd").value||start;if(!start)return toast("시작 날짜를 선택하세요.");if(end<start)return toast("종료 날짜를 확인하세요.");const all=$("#editAllDay").checked;table="schedule_events";payload={title:name,start_date:start,end_date:end,all_day:all,start_time:all?null:$("#editStartTime").value||null,end_time:all?null:$("#editEndTime").value||null,target_person:$("#editTarget").value||"모두",category:$("#editCategory").value||"미분류",location:$("#editLocation").value.trim()||null,memo:$("#editMemo").value.trim()||null};localStorage.removeItem(localCalendarKey({...x,source:"schedule"}));
   }else{
     const amount=Number($("#editAmount").value);if(!amount||amount<=0)return toast("금액을 확인하세요.");table="couple_items";payload={content:name,amount,event_date:$("#editDate").value||iso(),expense_group:$("#editCategory").value||"미분류",writer:$("#editWriter").value||currentName()};
   }
-  const {error}=await sb.from(table).update(payload).eq("id",x.id);if(error)return toast("수정하지 못했습니다.");$("#editDialog").close();state.editing=null;await loadAll();toast("수정했습니다.")
+  let {error}=await sb.from(table).update(payload).eq("id",x.id);
+  // setup_v11.sql 을 아직 실행하지 않은 DB: 공통정보 세 칸만 빼고 한 번 더 저장합니다.
+  if(error&&e.type==="travel"&&!state.tripInfoSqlNeed&&isMissingColumnError(error)){
+    state.tripInfoSqlNeed=true;state.tripInfoSqlChecked=true;
+    TRIP_INFO_KEYS.forEach(([,col])=>delete payload[col]);
+    ({error}=await sb.from(table).update(payload).eq("id",x.id));
+  }
+  if(error)return toast("수정하지 못했습니다.");$("#editDialog").close();state.editing=null;await loadAll();toast(state.tripInfoSqlNeed&&e.type==="travel"?"저장했습니다. 비행기·숙소·교통편은 setup_v11.sql 실행 후 다시 저장해 주세요.":"수정했습니다.")
 }
 function editShopping(x){openEditDialog("shopping",x)}
 function editTrip(x){openEditDialog("travel",x)}
@@ -193,19 +208,166 @@ function renderShopping(){
   els.shoppingList.innerHTML="";if(!list.length){els.shoppingList.innerHTML='<div class="empty">조건에 맞는 장보기 항목이 없습니다.</div>';return}
   list.forEach(x=>{const row=document.createElement("div");row.className=`list-item ${x.completed?"done":""}`;const check=document.createElement("button");check.className="check-button";check.textContent=x.completed?"✓":"";check.onclick=()=>toggleShopping(x);const body=document.createElement("div");body.innerHTML="<strong></strong><div class='meta'></div>";body.querySelector("strong").textContent=x.item_name;body.querySelector(".meta").textContent=[x.quantity,x.store,x.writer].filter(Boolean).join(" · ");const actions=document.createElement("div");actions.className="item-actions";const edit=editButton(()=>editShopping(x));const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("shopping_items",x.id);actions.append(edit,del);row.append(check,body,actions);els.shoppingList.append(row)})
 }
-async function addTrip(){const title=$("#tripTitle").value.trim();if(!title)return toast("여행 이름이나 목적지를 입력하세요.");const {error}=await sb.from("travel_plans").insert({title,start_date:$("#tripStart").value||null,end_date:$("#tripEnd").value||null,memo:$("#tripMemo").value.trim()||null,writer:currentName()});if(error)return toast("여행 계획을 추가하지 못했습니다.");$("#tripTitle").value="";$("#tripStart").value="";$("#tripEnd").value="";$("#tripMemo").value="";await loadAll()}
+/* ── 여행 추가 폼: 공통 정보 + 일일 정보(접기/펼치기) ──────────────────────────
+   일일 정보는 처음엔 접혀 있고, 시작일~종료일로 Day1~DayN 칸을 만듭니다.
+   입력한 값은 state.tripDayDraft 에 날짜별로 남겨 두어 날짜를 바꿔도 지워지지 않습니다. */
+function tripDayDraft(date){const all=state.tripDayDraft||(state.tripDayDraft={});return all[date]||(all[date]={memo:"",expenses:[{content:"",amount:""}]})}
+function captureTripDayDraft(){
+  $$("#tripDayInputs .trip-day-input").forEach(card=>{
+    const date=card.dataset.date;if(!date)return;
+    const d=tripDayDraft(date);
+    d.memo=card.querySelector(".trip-day-input-memo")?.value||"";
+    const rows=[...card.querySelectorAll(".trip-day-input-expense")].map(row=>({content:row.querySelector(".trip-exp-content")?.value||"",amount:row.querySelector(".trip-exp-amount")?.value||""}));
+    d.expenses=rows.length?rows:[{content:"",amount:""}];
+  })
+}
+function tripDayInputExpense(row,list){
+  const box=document.createElement("div");box.className="trip-expense-add trip-day-input-expense";
+  const content=document.createElement("input");content.className="trip-exp-content";content.placeholder="지출 내용 (예: 점심)";content.value=row.content||"";
+  const amount=document.createElement("input");amount.className="trip-exp-amount";amount.type="number";amount.min="0";amount.step="100";amount.inputMode="numeric";amount.placeholder="금액(원)";amount.value=row.amount||"";
+  const del=document.createElement("button");del.type="button";del.className="delete-button";del.textContent="삭제";del.onclick=()=>box.remove();
+  const grid=document.createElement("div");grid.className="trip-exp-inline-grid";grid.append(amount,del);
+  box.append(content,grid);list.append(box);return box;
+}
+function tripDayInputCard(date,index){
+  const d=tripDayDraft(date);
+  const card=document.createElement("section");card.className="trip-day trip-day-input";card.dataset.date=date;
+  const head=document.createElement("div");head.className="trip-day-head";
+  const left=document.createElement("div");left.innerHTML="<strong></strong><div class='meta'></div>";
+  left.querySelector("strong").textContent=`Day ${index+1}`;left.querySelector(".meta").textContent=fmtDate(date);
+  head.append(left);card.append(head);
+  const memo=document.createElement("textarea");memo.className="trip-day-memo trip-day-input-memo";memo.rows=2;memo.placeholder="이날 일정·메모";memo.value=d.memo||"";
+  card.append(memo);
+  const list=document.createElement("div");list.className="trip-day-expenses";card.append(list);
+  d.expenses.forEach(row=>tripDayInputExpense(row,list));
+  const add=document.createElement("button");add.type="button";add.className="small-button trip-day-add-expense";add.textContent="＋ 지출 추가";
+  add.onclick=()=>{const row={content:"",amount:""};d.expenses.push(row);tripDayInputExpense(row,list)};
+  card.append(add);return card;
+}
+function renderTripDayInputs(){
+  const panel=$("#tripDaysPanel"),box=$("#tripDayInputs"),toggle=$("#toggleTripDays"),guide=$("#tripDaysGuide");
+  if(!panel||!box||!toggle)return;
+  const open=!!state.tripDaysOpen;
+  toggle.setAttribute("aria-expanded",open?"true":"false");toggle.classList.toggle("open",open);
+  toggle.textContent=open?"일일 정보 접기  ▴":"일일 정보 입력하기  ▾";
+  panel.hidden=!open;box.innerHTML="";
+  if(!open)return;
+  const start=$("#tripStart").value,end=$("#tripEnd").value||start;
+  if(start&&end&&end<start){if(guide)guide.textContent="종료일이 시작일보다 빨라요. 날짜를 다시 선택해 주세요.";return}
+  const dates=tripDayDates({start_date:start,end_date:end});
+  if(!dates.length){if(guide)guide.textContent="시작일과 종료일을 먼저 선택하면 Day 1부터 입력 칸이 생깁니다.";return}
+  if(guide)guide.textContent=`${dates.length}일치 칸입니다. 메모와 지출은 여행을 저장할 때 함께 저장됩니다.`;
+  dates.forEach((date,i)=>box.append(tripDayInputCard(date,i)));
+}
+function resetTripForm(){
+  ["#tripTitle","#tripStart","#tripEnd","#tripFlight","#tripLodging","#tripTransport","#tripMemo"].forEach(s=>{const el=$(s);if(el)el.value=""});
+  state.tripDayDraft={};state.tripDaysOpen=false;renderTripDayInputs();
+}
+/* 일일 정보 초안을 저장합니다. travel_plans 를 먼저 넣어 받은 여행 id 로 묶습니다.
+   allowed(시작일~종료일) 밖의 날짜는 날짜를 바꾸며 남은 초안이라 저장하지 않습니다. */
+async function saveTripDayDraft(tripId,allowed){
+  const planRows=[],expenseRows=[];
+  Object.keys(state.tripDayDraft||{}).sort().forEach(date=>{
+    if(allowed&&!allowed.has(date))return;
+    const d=state.tripDayDraft[date];if(!d)return;
+    const memo=(d.memo||"").trim();
+    if(memo)planRows.push({trip_id:tripId,day_date:date,memo,writer:currentName(),deleted_at:null});
+    (d.expenses||[]).forEach(row=>{
+      const content=(row.content||"").trim(),amount=Number(row.amount);
+      if(content&&amount>0)expenseRows.push({content,category:"가계부",expense_group:"여행",writer:currentName(),completed:false,event_date:date,amount,trip_id:tripId});
+    });
+  });
+  let failed=false,sql=false;
+  if(planRows.length){
+    const {error}=await sb.from("travel_day_plans").upsert(planRows,{onConflict:"trip_id,day_date"});
+    if(error){failed=true;sql=/relation|does not exist|schema|permission/i.test(error.message||"");if(sql){state.tripSqlNeed=true;state.tripSqlChecked=true}}
+  }
+  if(expenseRows.length){
+    const {error}=await sb.from("couple_items").insert(expenseRows);
+    if(error){failed=true;if(/trip_id|column|schema/i.test(error.message||"")){sql=true;state.tripSqlNeed=true;state.tripSqlChecked=true}}
+  }
+  return {failed,sql};
+}
+async function addTrip(){
+  const title=$("#tripTitle").value.trim();
+  if(!title)return toast("여행 이름이나 목적지를 입력하세요.");
+  const start=$("#tripStart").value||null,end=$("#tripEnd").value||start;
+  if(start&&end&&end<start)return toast("종료 날짜를 확인하세요.");
+  if(state.tripDaysOpen)captureTripDayDraft();
+  const btn=$("#addTrip");if(btn)btn.disabled=true;
+  const base={title,start_date:start,end_date:end,memo:$("#tripMemo").value.trim()||null,writer:currentName()};
+  const info=tripInfoPayload({flight:"#tripFlight",lodging:"#tripLodging",transport:"#tripTransport"});
+  let infoDropped=false;
+  let res=await sb.from("travel_plans").insert({...base,...info}).select();
+  // setup_v11.sql 을 아직 실행하지 않은 DB: 공통정보 세 칸만 빼고 다시 저장합니다.
+  if(res.error&&Object.keys(info).length&&isMissingColumnError(res.error)){
+    state.tripInfoSqlNeed=true;state.tripInfoSqlChecked=true;infoDropped=true;
+    res=await sb.from("travel_plans").insert(base).select();
+  }
+  if(btn)btn.disabled=false;
+  if(res.error)return toast("여행 계획을 추가하지 못했습니다.");
+  const trip=Array.isArray(res.data)?res.data[0]:res.data;
+  let dayNote="";
+  if(trip&&trip.id!=null){
+    // 접어 둔 상태라도 이미 적어 둔 내용은 잃지 않게 저장합니다.
+    const day=await saveTripDayDraft(trip.id,new Set(tripDayDates({start_date:start,end_date:end})));
+    if(day.failed)dayNote=day.sql?" 일일 정보는 setup_v10.sql 실행 후 다시 저장해 주세요.":" 일일 정보 일부를 저장하지 못했습니다.";
+  }
+  resetTripForm();
+  await loadAll();
+  toast((infoDropped?"여행 계획은 추가했습니다. 비행기·숙소·교통편은 setup_v11.sql 실행 후 다시 저장해 주세요.":"여행 계획을 추가했습니다.")+dayNote);
+}
 function renderTrips(){
   const q=(document.querySelector("#travelSearch")?.value||"").trim().toLowerCase(),status=document.querySelector("#travelStatusFilter")?.value||"all",today=iso();
-  const list=state.trips.filter(x=>{const hit=!q||`${x.title||""} ${x.memo||""}`.toLowerCase().includes(q);const st=!x.start_date||x.start_date>today?"upcoming":((x.end_date||x.start_date)>=today?"ongoing":"past");return hit&&(status==="all"||status===st)});
+  const list=state.trips.filter(x=>{const hit=!q||`${x.title||""} ${x.memo||""} ${x.flight_info||""} ${x.lodging_info||""} ${x.transport_info||""}`.toLowerCase().includes(q);const st=!x.start_date||x.start_date>today?"upcoming":((x.end_date||x.start_date)>=today?"ongoing":"past");return hit&&(status==="all"||status===st)});
   els.tripList.innerHTML="";if(!list.length){els.tripList.innerHTML='<div class="empty">조건에 맞는 여행 계획이 없습니다.</div>';return}
-  list.forEach(x=>{const card=document.createElement("article");card.className="trip-card trip-card-tap";card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label",`${x.title} 상세 열기`);const title=document.createElement("strong");title.textContent=x.title;const meta=document.createElement("div");meta.className="meta";meta.textContent=[fmtDate(x.start_date),fmtDate(x.end_date),x.writer].filter(Boolean).join(" ~ ");const memo=document.createElement("p");memo.textContent=x.memo||"메모 없음";const hint=document.createElement("div");hint.className="trip-card-hint";hint.textContent="눌러서 일자별 일정·지출 기록";const actions=document.createElement("div");actions.className="card-actions";actions.onclick=e=>e.stopPropagation();const cal=calendarButton({...x,source:"travel",category:"여행",all_day:true});const edit=editButton(()=>editTrip(x));const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("travel_plans",x.id,"여행 계획을 삭제할까요?");actions.append(cal,edit,del);card.append(title,meta,memo,hint,actions);card.onclick=()=>openTripDetail(x);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTripDetail(x)}};els.tripList.append(card)})
+  list.forEach(x=>{
+    const card=document.createElement("article");card.className="trip-card trip-card-tap";card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label",`${x.title} 상세 열기`);
+    const title=document.createElement("strong");title.textContent=x.title;
+    const meta=document.createElement("div");meta.className="meta";meta.textContent=[fmtDate(x.start_date),fmtDate(x.end_date),x.writer].filter(Boolean).join(" ~ ");
+    const memo=document.createElement("p");memo.textContent=x.memo||"메모 없음";
+    const info=[["✈",x.flight_info],["🏨",x.lodging_info],["🚌",x.transport_info]].filter(([,v])=>v);
+    card.append(title,meta);
+    if(info.length){const line=document.createElement("div");line.className="trip-card-info";line.textContent=info.map(([icon,v])=>`${icon} ${String(v).split("\n")[0]}`).join(" · ");card.append(line)}
+    card.append(memo);
+    const open=document.createElement("button");open.type="button";open.className="trip-open-button";open.textContent="일정·지출 보기";open.setAttribute("aria-label",`${x.title} 일정·지출 보기`);open.onclick=e=>{e.stopPropagation();openTripDetail(x)};
+    const actions=document.createElement("div");actions.className="card-actions";actions.onclick=e=>e.stopPropagation();
+    const cal=calendarButton({...x,source:"travel",category:"여행",all_day:true});const edit=editButton(()=>editTrip(x));
+    const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("travel_plans",x.id,"여행 계획을 삭제할까요?");
+    actions.append(cal,edit,del);
+    card.append(open,actions);card.onclick=()=>openTripDetail(x);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTripDetail(x)}};els.tripList.append(card)})
 }
 /* ── 여행 상세: 일자별 메모와 지출 ─────────────────────────────────────────────
    지출은 가계부와 같은 couple_items 한 곳에만 저장합니다(category:'가계부', trip_id:여행).
    그래서 여행 상세의 지출은 가계부 화면·이번 달 합계에도 그대로 나옵니다.
    일자별 메모는 travel_day_plans, 여행 카드의 메모는 travel_plans.memo(여행 전체 메모)입니다.
+   공통정보(비행기·숙소·교통편)는 travel_plans.flight_info / lodging_info / transport_info 로
+   나눠 저장하고 전체 메모와 따로 보여줍니다. (setup_v11.sql)
    여행 일정·메모·지출은 캘린더에는 넣지 않습니다. (캘린더에는 지금처럼 '✈ 제목' 한 줄만) */
 const TRIP_SQL_HINT="일자별 일정·지출을 쓰려면 Supabase SQL Editor에서 setup_v10.sql을 먼저 실행해 주세요. 여행 메모와 다른 화면(장보기·일정·가계부·주차)은 지금도 그대로 쓸 수 있습니다.";
+const TRIP_INFO_KEYS=[["flight","flight_info"],["lodging","lodging_info"],["transport","transport_info"]];
+const TRIP_INFO_LABEL={flight:"비행기",lodging:"숙소",transport:"교통편"};
+const TRIP_INFO_EXAMPLE={flight:"예: 12/5 09:20 KE1201 인천→제주, 12/8 18:40 KE1202",lodging:"예: 성산 바다펜션 2박 (2인실, 조식 포함)",transport:"예: 렌터카 12/5 10:00 제주공항 픽업"};
+const TRIP_INFO_SQL_HINT="비행기·숙소·교통편 칸을 쓰려면 Supabase SQL Editor에서 setup_v11.sql을 먼저 실행해 주세요. 다른 여행 정보와 화면은 지금도 그대로 쓸 수 있습니다.";
+/* setup_v11.sql 을 아직 실행하지 않은 DB 에서는 이 세 칸만 조용히 빼고 저장합니다. */
+async function checkTripInfoSql(){
+  if(state.tripInfoSqlChecked)return state.tripInfoSqlNeed;
+  state.tripInfoSqlChecked=true;
+  const {error}=await sb.from("travel_plans").select("flight_info,lodging_info,transport_info").limit(1);
+  state.tripInfoSqlNeed=!!error;return state.tripInfoSqlNeed;
+}
+function isMissingColumnError(error){return /column|schema cache|flight_info|lodging_info|transport_info/i.test(String(error?.message||""))}
+function readTripInfo(ids){
+  const out={};
+  TRIP_INFO_KEYS.forEach(([key,col])=>{const el=ids[key]?$(ids[key]):null;out[col]=el?el.value.trim()||null:null});
+  return out;
+}
+function tripInfoPayload(ids){return state.tripInfoSqlNeed?{}:readTripInfo(ids)}
+/* 추가 폼의 세 칸도 SQL 미적용이면 숨기고 안내만 보여줍니다(적어도 저장되지 않는 일이 없게). */
+function syncTripInfoForm(){
+  ["#tripFlight","#tripLodging","#tripTransport"].forEach(s=>{const el=$(s);if(el)el.hidden=!!state.tripInfoSqlNeed});
+  const hint=$("#tripInfoHint");if(hint){hint.hidden=!state.tripInfoSqlNeed;hint.textContent=TRIP_INFO_SQL_HINT}
+}
 function tripById(id){return state.trips.find(t=>String(t.id)===String(id))}
 function tripDayDates(trip){
   if(!trip||!trip.start_date)return [];
@@ -229,10 +391,11 @@ async function checkTripSql(){
 }
 async function openTripDetail(trip){
   const dlg=$("#tripDetailDialog");if(!dlg)return;
+  if(String(state.tripDetailId)!==String(trip.id))state.tripDayCollapsed=new Set();
   state.tripDetailId=trip.id;$("#tripDetailTitle").textContent=trip.title;
   $("#tripDetailBody").innerHTML='<div class="empty">불러오는 중…</div>';
   if(!dlg.open)dlg.showModal();
-  await checkTripSql();renderTripDetail();
+  await checkTripSql();await checkTripInfoSql();syncTripInfoForm();renderTripDetail();
 }
 /* 실시간 반영으로 다시 그릴 때, 입력 중이면 키보드·커서가 끊기지 않게 미룹니다. */
 function refreshTripDetail(){
@@ -240,6 +403,66 @@ function refreshTripDetail(){
   const ae=document.activeElement;
   if(ae&&dlg.contains(ae)&&/^(TEXTAREA|INPUT|SELECT)$/.test(ae.tagName))return;
   renderTripDetail();
+}
+/* 공통 정보(비행기·숙소·교통편 + 전체 메모) 카드 */
+function tripCommonCard(trip){
+  const sec=document.createElement("section");sec.className="trip-common";
+  const h=document.createElement("h3");h.textContent="공통 정보";sec.append(h);
+  if(state.tripInfoSqlNeed){
+    const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent=TRIP_INFO_SQL_HINT;sec.append(hint);
+  }else{
+    TRIP_INFO_KEYS.forEach(([key,col])=>{
+      const lab=document.createElement("label");lab.className="trip-info-label";lab.textContent=TRIP_INFO_LABEL[key];
+      const ta=document.createElement("textarea");ta.className="trip-info-input";ta.id=`tripDetail${key[0].toUpperCase()+key.slice(1)}`;ta.rows=2;ta.placeholder=TRIP_INFO_EXAMPLE[key];ta.value=trip[col]||"";
+      lab.append(ta);sec.append(lab);
+    });
+  }
+  const memoLabel=document.createElement("label");memoLabel.className="trip-info-label";memoLabel.textContent="여행 전체 메모";
+  const memo=document.createElement("textarea");memo.id="tripDetailMemo";memo.rows=3;memo.placeholder="준비물처럼 여행 전체에 해당하는 메모";memo.value=trip.memo||"";
+  memoLabel.append(memo);sec.append(memoLabel);
+  const save=document.createElement("button");save.type="button";save.className="secondary-button";save.textContent="공통 정보 저장";
+  save.onclick=()=>saveTripCommon(trip.id,save);sec.append(save);
+  return sec;
+}
+async function saveTripCommon(tripId,btn){
+  const payload={memo:$("#tripDetailMemo")?.value.trim()||null};
+  if(!state.tripInfoSqlNeed)Object.assign(payload,readTripInfo({flight:"#tripDetailFlight",lodging:"#tripDetailLodging",transport:"#tripDetailTransport"}));
+  if(btn)btn.disabled=true;
+  let {error}=await sb.from("travel_plans").update(payload).eq("id",tripId);
+  if(error&&!state.tripInfoSqlNeed&&isMissingColumnError(error)){
+    state.tripInfoSqlNeed=true;state.tripInfoSqlChecked=true;
+    TRIP_INFO_KEYS.forEach(([,col])=>delete payload[col]);
+    ({error}=await sb.from("travel_plans").update(payload).eq("id",tripId));
+  }
+  if(btn)btn.disabled=false;
+  if(error)return toast("공통 정보를 저장하지 못했습니다.");
+  await loadAll();toast("공통 정보를 저장했습니다.");
+}
+/* 일자별 접기/펼치기: 접힌 날짜는 state.tripDayCollapsed 에 남겨 다시 그려도 유지합니다. */
+function tripDayBodyOpen(card){const b=card?.querySelector(".trip-day-body");return !!b&&!b.hidden}
+function updateTripDayAllLabel(btn){
+  const b=btn||$("#toggleAllTripDays");if(!b)return;
+  const cards=[...document.querySelectorAll("#tripDetailBody .trip-day:not(.trip-outside)")];
+  b.textContent=cards.some(c=>tripDayBodyOpen(c))?"전체 접기":"전체 펼치기";
+}
+function setTripDayCardOpen(card,open){
+  const body=card.querySelector(".trip-day-body"),head=card.querySelector(".trip-day-head"),caret=card.querySelector(".trip-day-caret");
+  if(!body||!head)return;
+  body.hidden=!open;head.setAttribute("aria-expanded",open?"true":"false");if(caret)caret.textContent=open?"▾":"▸";
+  const date=card.dataset.date;
+  if(date){open?state.tripDayCollapsed.delete(date):state.tripDayCollapsed.add(date)}
+  updateTripDayAllLabel();
+}
+function toggleAllTripDays(){
+  const cards=[...document.querySelectorAll("#tripDetailBody .trip-day:not(.trip-outside)")];if(!cards.length)return;
+  const open=!cards.some(c=>tripDayBodyOpen(c));
+  cards.forEach(c=>setTripDayCardOpen(c,open));
+}
+function tripDaysToolbar(){
+  const bar=document.createElement("div");bar.className="trip-days-toolbar";
+  const h=document.createElement("h3");h.textContent="일자별 일정·지출";
+  const btn=document.createElement("button");btn.type="button";btn.className="text-button";btn.id="toggleAllTripDays";btn.onclick=toggleAllTripDays;
+  bar.append(h,btn);updateTripDayAllLabel(btn);return bar;
 }
 function renderTripDetail(){
   const dlg=$("#tripDetailDialog"),body=$("#tripDetailBody");if(!dlg||!body)return;
@@ -252,12 +475,7 @@ function renderTripDetail(){
   const meta=document.createElement("p");meta.className="trip-detail-meta";
   meta.textContent=[fmtDate(trip.start_date),fmtDate(trip.end_date)].filter(Boolean).join(" ~ ")||"날짜 없음";
   if(dates.length)meta.textContent+=` · ${dates.length}일`;
-  head.append(meta);
-  const memoLabel=document.createElement("label");memoLabel.className="trip-memo-label";memoLabel.textContent="여행 전체 메모";
-  const memo=document.createElement("textarea");memo.id="tripDetailMemo";memo.rows=4;memo.placeholder="숙소, 교통, 준비물처럼 여행 전체에 해당하는 메모";memo.value=trip.memo||"";
-  memoLabel.append(memo);head.append(memoLabel);
-  const saveMemo=document.createElement("button");saveMemo.type="button";saveMemo.className="secondary-button";saveMemo.textContent="여행 메모 저장";
-  saveMemo.onclick=()=>saveTripMemo(trip.id,saveMemo);head.append(saveMemo);
+  head.append(meta,tripCommonCard(trip));
   const total=document.createElement("div");total.className="trip-total-card";
   total.innerHTML="<span>여행 전체 지출</span><strong></strong><small></small>";
   total.querySelector("strong").textContent=money(sumAmount(expenses));
@@ -266,28 +484,34 @@ function renderTripDetail(){
   if(state.tripSqlNeed){
     const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent=TRIP_SQL_HINT;body.append(hint);
   }else if(!dates.length){
-    const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent="시작·종료 날짜를 넣으면 Day1~DayN 칸이 생깁니다. 지금은 여행 전체 메모만 쓸 수 있습니다.";body.append(hint);
+    const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent="시작·종료 날짜를 넣으면 Day1~DayN 칸이 생깁니다. 지금은 공통 정보만 쓸 수 있습니다.";body.append(hint);
   }else{
+    body.append(tripDaysToolbar());
     dates.forEach((date,i)=>body.append(tripDayCard(trip,date,i,expenses)));
   }
   if(!state.tripSqlNeed&&outside.length)body.append(tripOutsideCard(outside));
 }
 function tripDayCard(trip,date,index,allExpenses){
   const dayExpenses=allExpenses.filter(x=>String(moneyDate(x)).slice(0,10)===date);
+  const open=!state.tripDayCollapsed.has(date);
   const card=document.createElement("section");card.className="trip-day";card.dataset.date=date;
-  const head=document.createElement("div");head.className="trip-day-head";
+  const head=document.createElement("button");head.type="button";head.className="trip-day-head";head.setAttribute("aria-expanded",open?"true":"false");
   const left=document.createElement("div");const strong=document.createElement("strong");strong.textContent=`Day ${index+1}`;
   const when=document.createElement("div");when.className="meta";when.textContent=fmtDate(date);left.append(strong,when);
+  const right=document.createElement("span");right.className="trip-day-head-right";
   const sum=document.createElement("span");sum.className="trip-day-total";sum.textContent=money(sumAmount(dayExpenses));
-  head.append(left,sum);card.append(head);
+  const caret=document.createElement("span");caret.className="trip-day-caret";caret.textContent=open?"▾":"▸";
+  right.append(sum,caret);head.append(left,right);card.append(head);
+  const body=document.createElement("div");body.className="trip-day-body";body.hidden=!open;card.append(body);
+  head.onclick=()=>setTripDayCardOpen(card,!tripDayBodyOpen(card));
   const memo=document.createElement("textarea");memo.className="trip-day-memo";memo.rows=3;memo.placeholder="이날 일정·메모 (여러 줄 입력 가능)";memo.value=tripDayMemo(trip,date);
-  card.append(memo);
+  body.append(memo);
   const save=document.createElement("button");save.type="button";save.className="small-button trip-day-memo-save";save.textContent="이날 메모 저장";
-  save.onclick=()=>saveTripDayMemo(trip.id,date,card,save);card.append(save);
+  save.onclick=()=>saveTripDayMemo(trip.id,date,card,save);body.append(save);
   const listBox=document.createElement("div");listBox.className="trip-day-expenses";
   if(!dayExpenses.length){const empty=document.createElement("p");empty.className="meta trip-day-empty";empty.textContent="이날 지출 없음";listBox.append(empty)}
   dayExpenses.forEach(x=>listBox.append(tripExpenseRow(x)));
-  card.append(listBox);card.append(tripExpenseForm(trip,date));
+  body.append(listBox,tripExpenseForm(trip,date));
   return card;
 }
 function tripExpenseRow(x,showDate){
@@ -328,14 +552,6 @@ function tripOutsideCard(list){
   const box=document.createElement("div");box.className="trip-day-expenses";
   [...list].sort((a,b)=>String(moneyDate(a)).localeCompare(String(moneyDate(b)))).forEach(x=>box.append(tripExpenseRow(x,true)));
   card.append(box);return card;
-}
-async function saveTripMemo(tripId,btn){
-  const memo=$("#tripDetailMemo")?.value.trim()||"";
-  if(btn)btn.disabled=true;
-  const {error}=await sb.from("travel_plans").update({memo:memo||null}).eq("id",tripId);
-  if(btn)btn.disabled=false;
-  if(error)return toast("여행 메모를 저장하지 못했습니다.");
-  await loadAll();toast("여행 메모를 저장했습니다.");
 }
 async function saveTripDayMemo(tripId,date,card,btn){
   const memo=card.querySelector(".trip-day-memo").value.trim();
@@ -520,7 +736,7 @@ function handleParkingRoute(){const params=new URLSearchParams(location.search),
 /** 로그인 안 된 브라우저(아이폰 사파리 등)에서 주차 스티커를 태그하면, 로그인 없이 주차 위치만 저장하고 결과만 보여줍니다. */
 async function quickParkingNoLogin(){const p=new URLSearchParams(location.search),floor=p.get("parking"),car=p.get("car"),k=p.get("k");if(!floor||!k||!PARKING_FLOORS[floor]||!PARKING_CARS.includes(car))return false;history.replaceState(null,"",location.pathname);const box=$("#tagScreen"),title=$("#tagTitle"),text=$("#tagText");$("#loginScreen").hidden=true;els.profileScreen.hidden=true;els.app.hidden=true;box.hidden=false;title.textContent="저장 중…";text.textContent=`${car} · ${PARKING_FLOORS[floor]}`;let res=await sb.rpc("nfc_parking",{p_car:car,p_floor:floor,p_key:k});if(res.error){await new Promise(r=>setTimeout(r,1500));res=await sb.rpc("nfc_parking",{p_car:car,p_floor:floor,p_key:k})}if(res.error||res.data==="bad"){box.classList.add("fail");title.textContent="저장하지 못했어요";text.textContent=res.data==="bad"?"스티커 주소가 올바르지 않아요.":"인터넷 연결을 확인하고 다시 태그해 주세요.";return true}title.textContent="✓ 저장됐어요";text.textContent=`${car} · ${PARKING_FLOORS[floor]}${res.data==="dup"?" (방금 저장한 기록이 있어요)":""}\n이 창은 닫아도 돼요.`;return true}
 function handleLaunchRoute(){const params=new URLSearchParams(location.search);if(params.get("quick")==="expense"||location.hash==="#expense")openQuickMoney();handleParkingRoute()}
-$$('.profile-choice').forEach(b=>b.onclick=()=>chooseProfile(b.dataset.profile));$$('.nav-button').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$$('[data-go]').forEach(b=>b.onclick=()=>switchView(b.dataset.go));$$('[data-go]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();switchView(b.dataset.go)}}));$("#settingsShortcut").onclick=()=>switchView("settings");$("#addShop").onclick=addShopping;$("#clearBought").onclick=async()=>{const n=state.shopping.filter(x=>x.completed).length;if(!n)return toast("정리할 구매완료 항목이 없습니다.");if(!confirm(`구매완료 항목 ${n}개를 휴지통으로 옮길까요?`))return;const {error}=await sb.from("shopping_items").update({deleted_at:new Date().toISOString()}).eq("completed",true).is("deleted_at",null);if(error)return toast("정리하지 못했습니다.");await loadAll()};$("#addTrip").onclick=addTrip;$("#tripStart").onchange=e=>{const end=$("#tripEnd");if(!end.value||end.value<e.target.value)end.value=e.target.value};$("#addSchedule").onclick=addSchedule;$("#calendarViewButton").onclick=()=>showScheduleMode("calendar");$("#listViewButton").onclick=()=>showScheduleMode("list");$("#calendarPrev").onclick=()=>{state.calendarCursor=new Date(state.calendarCursor.getFullYear(),state.calendarCursor.getMonth()-1,1);renderScheduleCalendar()};$("#calendarNext").onclick=()=>{state.calendarCursor=new Date(state.calendarCursor.getFullYear(),state.calendarCursor.getMonth()+1,1);renderScheduleCalendar()};$("#calendarToday").onclick=()=>goToScheduleDate(iso(),false);$("#scheduleQuickSearch").addEventListener("input",renderScheduleSearch);$("#scheduleQuickSearch").addEventListener("focus",renderScheduleSearch);$("#scheduleQuickSearch").addEventListener("keydown",e=>{if(e.key==="Escape"){$("#scheduleSearchResults").hidden=true;e.target.blur()}});document.addEventListener("click",e=>{if(!e.target.closest(".schedule-search-wrap"))$("#scheduleSearchResults").hidden=true});$("#calendarAddSchedule").onclick=()=>openScheduleForm(state.selectedCalendarDate||iso());$("#listAddSchedule").onclick=()=>openScheduleForm(iso());$("#closeScheduleForm").onclick=closeScheduleForm;$("#scheduleStartDate").onchange=e=>{const end=$("#scheduleEndDate");if(!end.value||end.value<e.target.value)end.value=e.target.value};$("#scheduleAllDay").onchange=e=>$("#scheduleTimeRow").hidden=e.target.checked;$("#addMoney").onclick=addMoney;$("#openQuickMoney").onclick=openQuickMoney;$("#moneyListViewButton").onclick=()=>showMoneyMode("list");$("#moneySummaryViewButton").onclick=()=>showMoneyMode("summary");$("#moneySummaryPrev").onclick=()=>setMoneySummaryMonth(-1);$("#moneySummaryNext").onclick=()=>setMoneySummaryMonth(1);$("#moneySummaryMonth").value=state.moneySummaryMonth;$("#moneySummaryMonth").onchange=e=>{state.moneySummaryMonth=e.target.value||iso().slice(0,7);setMoneySummaryMonth(0)};$("#moneyListPrev").onclick=()=>setMoneySummaryMonth(-1);$("#moneyListNext").onclick=()=>setMoneySummaryMonth(1);$("#openScheduleCategories").onclick=()=>openCategoryManager("schedule");$("#openMoneyCategories").onclick=()=>openCategoryManager("money");$("#addCategoryButton").onclick=addCategory;$("#saveEditButton").onclick=saveEditedItem;$("#deleteEditButton").onclick=deleteEditingItem;$("#saveSettings").onclick=saveSettings;const deviceImportBtn=$("#deviceImportNow");if(deviceImportBtn)deviceImportBtn.onclick=()=>{if(!deviceReadBridge())return toast("이 앱 버전에서는 쓸 수 없습니다. 새 버전 앱을 설치해 주세요.");maybeImportDeviceCalendar(true);toast("폰 캘린더에서 일정을 읽는 중입니다.")};$("#loginButton").onclick=login;$("#logoutButton").onclick=logout;$("#openTrash").onclick=openTrash;$("#backupJson").onclick=backupJson;$("#backupCsv").onclick=backupCsv;$("#changeProfile").onclick=()=>{localStorage.removeItem("couple_profile");state.profile=null;els.app.hidden=true;els.profileScreen.hidden=false};
+$$('.profile-choice').forEach(b=>b.onclick=()=>chooseProfile(b.dataset.profile));$$('.nav-button').forEach(b=>b.onclick=()=>switchView(b.dataset.view));$$('[data-go]').forEach(b=>b.onclick=()=>switchView(b.dataset.go));$$('[data-go]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();switchView(b.dataset.go)}}));$("#settingsShortcut").onclick=()=>switchView("settings");$("#addShop").onclick=addShopping;$("#clearBought").onclick=async()=>{const n=state.shopping.filter(x=>x.completed).length;if(!n)return toast("정리할 구매완료 항목이 없습니다.");if(!confirm(`구매완료 항목 ${n}개를 휴지통으로 옮길까요?`))return;const {error}=await sb.from("shopping_items").update({deleted_at:new Date().toISOString()}).eq("completed",true).is("deleted_at",null);if(error)return toast("정리하지 못했습니다.");await loadAll()};$("#addTrip").onclick=addTrip;$("#toggleTripDays").onclick=()=>{if(state.tripDaysOpen)captureTripDayDraft();state.tripDaysOpen=!state.tripDaysOpen;renderTripDayInputs()};$("#tripStart").onchange=e=>{const end=$("#tripEnd");if(!end.value||end.value<e.target.value)end.value=e.target.value};["#tripStart","#tripEnd"].forEach(s=>$(s).addEventListener("change",()=>{if(!state.tripDaysOpen)return;captureTripDayDraft();renderTripDayInputs()}));$("#addSchedule").onclick=addSchedule;$("#calendarViewButton").onclick=()=>showScheduleMode("calendar");$("#listViewButton").onclick=()=>showScheduleMode("list");$("#calendarPrev").onclick=()=>{state.calendarCursor=new Date(state.calendarCursor.getFullYear(),state.calendarCursor.getMonth()-1,1);renderScheduleCalendar()};$("#calendarNext").onclick=()=>{state.calendarCursor=new Date(state.calendarCursor.getFullYear(),state.calendarCursor.getMonth()+1,1);renderScheduleCalendar()};$("#calendarToday").onclick=()=>goToScheduleDate(iso(),false);$("#scheduleQuickSearch").addEventListener("input",renderScheduleSearch);$("#scheduleQuickSearch").addEventListener("focus",renderScheduleSearch);$("#scheduleQuickSearch").addEventListener("keydown",e=>{if(e.key==="Escape"){$("#scheduleSearchResults").hidden=true;e.target.blur()}});document.addEventListener("click",e=>{if(!e.target.closest(".schedule-search-wrap"))$("#scheduleSearchResults").hidden=true});$("#calendarAddSchedule").onclick=()=>openScheduleForm(state.selectedCalendarDate||iso());$("#listAddSchedule").onclick=()=>openScheduleForm(iso());$("#closeScheduleForm").onclick=closeScheduleForm;$("#scheduleStartDate").onchange=e=>{const end=$("#scheduleEndDate");if(!end.value||end.value<e.target.value)end.value=e.target.value};$("#scheduleAllDay").onchange=e=>$("#scheduleTimeRow").hidden=e.target.checked;$("#addMoney").onclick=addMoney;$("#openQuickMoney").onclick=openQuickMoney;$("#moneyListViewButton").onclick=()=>showMoneyMode("list");$("#moneySummaryViewButton").onclick=()=>showMoneyMode("summary");$("#moneySummaryPrev").onclick=()=>setMoneySummaryMonth(-1);$("#moneySummaryNext").onclick=()=>setMoneySummaryMonth(1);$("#moneySummaryMonth").value=state.moneySummaryMonth;$("#moneySummaryMonth").onchange=e=>{state.moneySummaryMonth=e.target.value||iso().slice(0,7);setMoneySummaryMonth(0)};$("#moneyListPrev").onclick=()=>setMoneySummaryMonth(-1);$("#moneyListNext").onclick=()=>setMoneySummaryMonth(1);$("#openScheduleCategories").onclick=()=>openCategoryManager("schedule");$("#openMoneyCategories").onclick=()=>openCategoryManager("money");$("#addCategoryButton").onclick=addCategory;$("#saveEditButton").onclick=saveEditedItem;$("#deleteEditButton").onclick=deleteEditingItem;$("#saveSettings").onclick=saveSettings;const deviceImportBtn=$("#deviceImportNow");if(deviceImportBtn)deviceImportBtn.onclick=()=>{if(!deviceReadBridge())return toast("이 앱 버전에서는 쓸 수 없습니다. 새 버전 앱을 설치해 주세요.");maybeImportDeviceCalendar(true);toast("폰 캘린더에서 일정을 읽는 중입니다.")};$("#loginButton").onclick=login;$("#logoutButton").onclick=logout;$("#openTrash").onclick=openTrash;$("#backupJson").onclick=backupJson;$("#backupCsv").onclick=backupCsv;$("#changeProfile").onclick=()=>{localStorage.removeItem("couple_profile");state.profile=null;els.app.hidden=true;els.profileScreen.hidden=false};
 ["#shoppingSearch","#shoppingStatusFilter"].forEach(id=>document.querySelector(id)?.addEventListener("input",renderShopping));["#travelSearch","#travelStatusFilter"].forEach(id=>document.querySelector(id)?.addEventListener("input",renderTrips));["#scheduleSearch","#scheduleDateFilter"].forEach(id=>document.querySelector(id)?.addEventListener("input",renderSchedules));["#moneySearch","#moneyPeriodFilter","#moneyCategoryFilter"].forEach(id=>document.querySelector(id)?.addEventListener("input",()=>renderMoney(state.records.filter(x=>x.category==="가계부"&&x.amount!=null))));
 document.querySelectorAll("[data-close-dialog]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog")?.close()));document.querySelectorAll("dialog").forEach(d=>d.addEventListener("click",e=>{const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}));document.querySelector("#shareDeviceCalendar")?.addEventListener("click",shareDeviceCalendar);document.querySelector("#openGoogleCalendar")?.addEventListener("click",openGoogleCalendar);
 const THEMES=[["pink","핑크(기본)","#fdf3f5"],["sky","하늘","#eaf4fd"],["mint","민트","#e8f7f1"],["lavender","라벤더","#f1edfb"],["cream","크림","#fbf5e6"],["gray","회색","#f0f0f2"],["white","흰색","#ffffff"]];
