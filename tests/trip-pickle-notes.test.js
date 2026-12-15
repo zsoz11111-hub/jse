@@ -1,4 +1,4 @@
-/* 가계부 확장(jse) 화면 테스트 — 여행 상세 맨 위 두 칸 + '피클 정리 정보' 칸
+/* 가계부 확장(jse) 화면 테스트 — 여행 카드 버튼 두 개(일정 및 지출 / 추천 정보) + 추천 정보 화면
  *
  * 실행:  npm install   (jsdom 한 번 설치)
  *        npm test
@@ -96,22 +96,37 @@ const peek = (code) => window.eval(code);
 const call = (code) => window.eval(code);
 
 /* ── 테스트용 여행 ────────────────────────────────────────────────────────── */
+const PICKLE_NOTES = [
+  "✈ 공항 → 숙소: 리쓰린공원앞 하차 공항 리무진 약 23분·1,000엔, 도보 6~7분",
+  "🍜 마쓰시타 제면소(07:00~15:00, 일 휴무) · 치쿠세이 우동 본점(10:45~14:30, 월 휴무)",
+  "🗺 지도: https://map.naver.com/p/entry/place/1234",
+].join("\n");
 function makeTrip(extra) {
   return Object.assign(
     {
       id: 990001,
-      title: "홍콩 3박4일",
-      start_date: "2027-01-02",
-      end_date: "2027-01-05",
+      title: "다카마쓰 2박3일",
+      start_date: "2027-01-30",
+      end_date: "2027-02-01",
       memo: "여권 챙기기",
-      flight_info: "1/2 10:20 KE1201 인천→홍콩",
-      flight_cost: 420000,
+      flight_info: "에어부산 BX9713(1/30 16:00→17:20) / BX9714(2/1 18:20→19:30) · KKICAP",
+      flight_cost: 514200,
+      pickle_notes: PICKLE_NOTES,
       writer: "진성",
     },
     extra || {}
   );
 }
-function renderWith(trip) {
+/* 여행 목록을 그리고, 그 카드를 돌려줍니다. */
+function renderList(trip) {
+  peek(`state.trips=[${JSON.stringify(trip)}];
+        state.records=[];state.dayPlans=[];state.tripDayCollapsed=new Set();
+        state.tripSqlNeed=false;state.tripInfoSqlNeed=false;state.tripCostSqlNeed=false;
+        state.tripDetailId=null;state.tripRecommendId=null;`);
+  call("renderTrips()");
+  return document.querySelector("#tripList .trip-card");
+}
+function renderDetail(trip) {
   peek(`state.trips=[${JSON.stringify(trip)}];
         state.tripDetailId=${JSON.stringify(trip.id)};
         state.records=[];state.dayPlans=[];state.tripDayCollapsed=new Set();
@@ -119,37 +134,46 @@ function renderWith(trip) {
   call("renderTripDetail()");
   return document.querySelector("#tripDetailBody");
 }
-
-/* ── 1. 맨 위 두 칸 구조 ─────────────────────────────────────────────────── */
-group("여행 상세 맨 위 두 칸");
-{
-  const body = renderWith(makeTrip({ pickle_notes: "①공항에서 숙소까지 A21 버스 40분" }));
-  const pair = body.querySelector(".trip-detail-head .trip-top-pair");
-  ok("맨 위에 두 칸 묶음이 있다", !!pair);
-  const cells = pair ? [...pair.children] : [];
-  ok("칸이 정확히 두 개다", cells.length === 2, cells.map((c) => c.className));
-  ok("첫 칸이 내가 적는 칸(공통 정보)이다", cells[0] && cells[0].classList.contains("trip-common"));
-  ok("둘째 칸이 피클 정리 정보 칸이다", cells[1] && cells[1].classList.contains("trip-pickle-notes"));
-  ok(
-    "첫 칸 이름표가 '① 내가 적는 칸'이다",
-    cells[0] && cells[0].querySelector(".trip-cell-caption").textContent === "① 내가 적는 칸",
-    cells[0] && cells[0].querySelector(".trip-cell-caption").textContent
-  );
-  ok(
-    "둘째 칸 이름표가 '② 피클이 채우는 칸'이다",
-    cells[1] && cells[1].querySelector(".trip-cell-caption").textContent === "② 피클이 채우는 칸",
-    cells[1] && cells[1].querySelector(".trip-cell-caption").textContent
-  );
-  ok("첫 칸은 지금처럼 직접 입력한다(비행기 칸이 그대로 있다)", !!document.querySelector("#tripDetailFlight"));
-  ok("첫 칸 저장 버튼이 그대로 있다", [...cells[0].querySelectorAll("button")].some((b) => b.textContent === "공통 정보 저장"));
-  ok("두 번째 칸 제목은 '피클 정리 정보'", cells[1].querySelector("h3").textContent === "피클 정리 정보");
-  const total = body.querySelector(".trip-total-card");
-  ok("그 아래 '여행 전체 지출' 카드는 그대로다", !!total);
-  ok("두 칸은 지출 카드보다 위에 있다", pair.compareDocumentPosition(total) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+function renderRecommend(trip) {
+  peek(`state.trips=[${JSON.stringify(trip)}];state.records=[];state.dayPlans=[];`);
+  call(`openTripRecommend(state.trips[0])`);
+  return document.querySelector("#tripRecommendBody");
 }
 
-/* ── 2. 피클 글이 그대로 보이고 링크가 된다 ───────────────────────────────── */
-group("피클 정리 정보 표시");
+/* ── 1. 여행 카드: 버튼 두 개가 나란히 ──────────────────────────────────── */
+group("여행 카드 버튼 두 개");
+{
+  const card = renderList(makeTrip({}));
+  ok("여행 카드가 그려진다", !!card);
+  const buttons = card ? card.querySelector(".trip-card-buttons") : null;
+  ok("카드 안에 버튼 묶음이 있다", !!buttons);
+  const labels = buttons ? [...buttons.querySelectorAll("button")].map((b) => b.textContent) : [];
+  ok("버튼이 정확히 두 개다", labels.length === 2, labels);
+  ok("왼쪽 버튼이 '일정 및 지출'", labels[0] === "일정 및 지출", labels[0]);
+  ok("오른쪽 버튼이 '추천 정보'", labels[1] === "추천 정보", labels[1]);
+  ok("옛 버튼 이름('일정·지출 보기')은 사라졌다", !read("app.js").includes("일정·지출 보기"));
+
+  /* 추천 정보 버튼 → 전용 화면 */
+  const dlg = document.querySelector("#tripRecommendDialog");
+  ok("추천 정보 전용 화면(dialog)이 index.html 에 있다", !!dlg);
+  buttons.querySelectorAll("button")[1].click();
+  ok("추천 정보를 누르면 전용 화면이 열린다", dlg.open === true);
+  ok("전용 화면 제목에 여행 이름이 들어간다", document.querySelector("#tripRecommendTitle").textContent === "다카마쓰 2박3일 · 추천 정보", document.querySelector("#tripRecommendTitle").textContent);
+  ok("전용 화면에 글 상자가 있다", !!document.querySelector("#tripRecommendBody .trip-pickle-body"));
+  ok("전용 화면에 지도 링크가 살아 있다", !!document.querySelector("#tripRecommendBody a[href='https://map.naver.com/p/entry/place/1234']"));
+  ok("전용 화면이 스크롤되는 상자다(edit-dialog 클래스)", dlg.classList.contains("edit-dialog"));
+
+  /* 일정 및 지출 버튼 → 기존 여행 상세 */
+  dlg.close();
+  document.querySelector("#tripDetailDialog").close();
+  buttons.querySelectorAll("button")[0].click();
+  const detail = document.querySelector("#tripDetailDialog");
+  ok("일정 및 지출을 누르면 여행 상세가 열린다", detail.open === true);
+  ok("상세 제목은 여행 이름", document.querySelector("#tripDetailTitle").textContent === "다카마쓰 2박3일");
+}
+
+/* ── 2. 추천 정보 화면: 피클 글·링크·안전성 ──────────────────────────────── */
+group("추천 정보 표시");
 {
   const notes = [
     "공항 → 숙소: A21 버스 40분 (https://map.naver.com/p/entry/place/1234)",
@@ -157,22 +181,21 @@ group("피클 정리 정보 표시");
     "숙소 주변 맛집: 침차이키 (https://www.openrice.com/zh/hongkong/r-1234).",
     "물어본 가게: https://maps.google.com/?q=22.3,114.1",
   ].join("\n");
-  const body = renderWith(makeTrip({ pickle_notes: notes }));
-  const cell = body.querySelector(".trip-pickle-notes");
-  const textBox = cell.querySelector(".trip-pickle-body");
+  const body = renderRecommend(makeTrip({ pickle_notes: notes }));
+  ok("본문 맨 위에 여행 기간 안내가 있다", /2027년/.test(body.querySelector(".trip-recommend-meta").textContent), body.querySelector(".trip-recommend-meta").textContent);
+  const textBox = body.querySelector(".trip-pickle-body");
   ok("글 상자가 하나 있다", !!textBox);
-  ok("빈 안내 문구는 없다", !cell.querySelector(".trip-pickle-empty"));
+  ok("빈 안내 문구는 없다", !body.querySelector(".trip-pickle-empty"));
   const anchors = [...textBox.querySelectorAll("a")];
   ok("주소 3개가 모두 링크가 됐다", anchors.length === 3, anchors.map((a) => a.getAttribute("href")));
   ok("지도 링크가 그대로 들어간다", anchors[0].getAttribute("href") === "https://map.naver.com/p/entry/place/1234", anchors[0].getAttribute("href"));
   ok("문장 끝 마침표는 링크에 들어가지 않는다", anchors[1].getAttribute("href") === "https://www.openrice.com/zh/hongkong/r-1234", anchors[1].getAttribute("href"));
   ok("마침표는 글자로 남는다", textBox.textContent.includes("r-1234)."));
   ok("링크는 새 탭으로 열린다", anchors.every((a) => a.target === "_blank" && a.rel === "noopener noreferrer"));
-  ok("줄바꿈이 살아 있다(글자에 \\n 이 남아 있다)", textBox.textContent.includes("숙소 주변 맛집"), textBox.textContent.slice(0, 60));
+  ok("줄바꿈이 살아 있다", textBox.textContent.includes("숙소 주변 맛집"), textBox.textContent.slice(0, 60));
   ok("pre-wrap 스타일로 줄바꿈을 보여 준다", read("style.css").includes(".trip-pickle-body{white-space:pre-wrap"));
-  /* 지도 링크를 눌렀을 때 실제로 그 주소인지 */
-  const href = anchors[0].href;
-  ok("앵커 href 가 절대 주소로 해석된다", href === "https://map.naver.com/p/entry/place/1234", href);
+  ok("긴 글도 폭을 넘지 않게 줄바꿈을 강제한다", /\.trip-recommend-body \.trip-pickle-body\{[^}]*overflow-wrap:anywhere/.test(read("style.css")), null);
+  ok("앵커 href 가 절대 주소로 해석된다", anchors[0].href === "https://map.naver.com/p/entry/place/1234", anchors[0].href);
 }
 
 /* ── 3. 저장된 글이 코드로 실행되지 않는다(XSS) ───────────────────────────── */
@@ -185,7 +208,7 @@ group("링크·글 안전성");
     'javascript:window.__xss=4',
     'https://ok.example.com/a" onmouseover="window.__xss=5',
   ].join("\n");
-  const body = renderWith(makeTrip({ pickle_notes: evil }));
+  const body = renderRecommend(makeTrip({ pickle_notes: evil }));
   const cell = body.querySelector(".trip-pickle-notes");
   ok("script 요소가 생기지 않는다", cell.querySelectorAll("script").length === 0);
   ok("img 요소가 생기지 않는다", cell.querySelectorAll("img").length === 0);
@@ -198,27 +221,69 @@ group("링크·글 안전성");
   ok("넣은 글은 글자로 보인다", cell.textContent.includes("<script>window.__xss=1</script>"), cell.textContent.slice(0, 80));
 }
 
-/* ── 4. 빈 칸 안내 ───────────────────────────────────────────────────────── */
+/* ── 4. 피클 글이 없을 때 · 칸이 없는 DB ─────────────────────────────────── */
 group("비어 있을 때 안내");
 {
   const EMPTY = "아직 피클이 정리한 정보가 없어요. 공항 이동편, 숙소 주변 맛집, 일정 등을 물어보면 여기에 채워집니다.";
-  let body = renderWith(makeTrip({ pickle_notes: null }));
-  let cell = body.querySelector(".trip-pickle-notes");
-  ok("pickle_notes 가 null 이면 안내 문구", cell.querySelector(".trip-pickle-empty") && cell.querySelector(".trip-pickle-empty").textContent === EMPTY);
-  ok("빈 값이어도 칸 자체는 그대로 있다", !!cell);
-  body = renderWith(makeTrip({ pickle_notes: "   \n  " }));
-  cell = body.querySelector(".trip-pickle-notes");
-  ok("공백만 있으면 안내 문구", cell.querySelector(".trip-pickle-empty") && cell.textContent.includes("아직 피클이 정리한 정보가 없어요"), cell.textContent.slice(0, 40));
-  /* setup_v13.sql 을 아직 실행하지 않은 DB: 컬럼이 없어 값이 undefined 로 온다 */
+  let body = renderRecommend(makeTrip({ pickle_notes: null }));
+  let empty = body.querySelector(".trip-pickle-empty");
+  ok("pickle_notes 가 null 이면 안내 문구", !!empty && empty.textContent === EMPTY);
+  body = renderRecommend(makeTrip({ pickle_notes: "   \n  " }));
+  ok("공백만 있으면 안내 문구", body.querySelector(".trip-pickle-empty") && body.textContent.includes("아직 피클이 정리한 정보가 없어요"));
   const noColumn = makeTrip({});
   delete noColumn.pickle_notes;
-  body = renderWith(noColumn);
-  cell = body.querySelector(".trip-pickle-notes");
-  ok("pickle_notes 칸이 없는 DB 에서도 화면이 깨지지 않는다", !!cell && !!cell.querySelector(".trip-pickle-empty"));
-  ok("그때도 첫 칸(직접 입력)은 그대로 쓸 수 있다", !!document.querySelector("#tripDetailFlight"));
+  body = renderRecommend(noColumn);
+  ok("pickle_notes 칸이 없는 DB 에서도 화면이 깨지지 않는다", !!body.querySelector(".trip-pickle-empty"));
+  ok("그때도 제목은 나온다", document.querySelector("#tripRecommendTitle").textContent.includes("다카마쓰"));
 }
 
-/* ── 5. 틀린 입력·경계값 ─────────────────────────────────────────────────── */
+/* ── 5. 일정 및 지출 상세에서는 피클 칸을 걷어냈다 ────────────────────────── */
+group("일정 및 지출 상세 정리");
+{
+  const body = renderDetail(makeTrip({}));
+  ok("상세에 피클 정리 정보 칸이 없다", !body.querySelector(".trip-pickle-notes"), [...body.querySelectorAll("section")].map((s) => s.className));
+  ok("공통 정보(내가 적는 칸)는 그대로다", !!body.querySelector(".trip-common"));
+  ok("공통 정보 이름표는 '내가 적는 칸'", body.querySelector(".trip-cell-caption").textContent === "내가 적는 칸", body.querySelector(".trip-cell-caption").textContent);
+  ok("공통 정보 입력칸이 그대로 있다", !!document.querySelector("#tripDetailFlight"));
+  ok("'여행 전체 지출' 카드는 그대로다", !!body.querySelector(".trip-total-card"));
+  ok("Day 칸이 날짜 수만큼 있다", body.querySelectorAll(".trip-day:not(.trip-outside)").length === 3, body.querySelectorAll(".trip-day").length);
+  const link = body.querySelector(".trip-recommend-link");
+  ok("상세에서 추천 정보로 넘어가는 작은 버튼이 있다", !!link && link.textContent.includes("추천 정보"));
+  if (link) {
+    call("state.tripDetailId=990001");
+    link.click();
+    ok("그 버튼을 누르면 추천 정보 화면이 열린다", document.querySelector("#tripRecommendDialog").open === true);
+    ok("추천 정보 화면에 글이 있다", document.querySelector("#tripRecommendBody .trip-pickle-body").textContent.includes("다카마쓰") || document.querySelector("#tripRecommendBody .trip-pickle-body").textContent.length > 10);
+  }
+  document.querySelector("#tripRecommendDialog").close();
+}
+
+/* ── 6. 가로 넘침 방지 규칙 ─────────────────────────────────────────────── */
+group("모바일 가로 넘침");
+{
+  const css = read("style.css");
+  ok("목록 칸은 내용보다 작아질 수 있다(.list>*)", css.includes(".list>*{min-width:0;max-width:100%}"));
+  ok("여행 카드가 화면 폭을 넘지 않는다", /\.trip-card\{[^}]*min-width:0[^}]*max-width:100%/.test(css), null);
+  ok("카드가 넘치는 내용을 밖으로 흘리지 않는다", /\.trip-card\{[^}]*overflow:hidden/.test(css), null);
+  ok("메모는 어디서나 줄바꿈된다", /\.trip-card p\{[^}]*overflow-wrap:anywhere/.test(css), null);
+  ok("긴 한 줄 정보는 카드 폭 안에서만 말줄임된다", /\.trip-card \.trip-card-info\{max-width:100%;min-width:0\}/.test(css), null);
+  ok("버튼 두 개가 1:1 칸으로 나란히 놓인다", /\.trip-card-buttons\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/.test(css), null);
+  ok("카드 안 버튼 줄은 줄바꿈을 허용한다", /\.trip-card \.card-actions\{flex-wrap:wrap/.test(css), null);
+  ok("여행 상세·추천 화면 버튼은 폭을 넘지 않는다", /\.trip-card-buttons \.trip-open-button\{[^}]*min-width:0/.test(css), null);
+}
+
+/* ── 7. 버전 올림(폰 WebView 캐시) ──────────────────────────────────────── */
+group("캐시 버전");
+{
+  const html = read("index.html");
+  const sw = read("service-worker.js");
+  ok("index.html 이 style.css?v=41 을 부른다", html.includes("./style.css?v=41"));
+  ok("index.html 이 app.js?v=41 을 부른다", html.includes("./app.js?v=41"));
+  ok("서비스워커 캐시 이름이 v41 이다", sw.includes("our-couple-v41"));
+  ok("서비스워커 파일 목록도 v41 이다", sw.includes("./style.css?v=41") && sw.includes("./app.js?v=41"));
+}
+
+/* ── 8. 틀린 입력·경계값 ────────────────────────────────────────────────── */
 group("글 나누기 경계");
 {
   const parts = call(`tripNoteParts("앞 (https://a.example.com/x) 뒤")`);
