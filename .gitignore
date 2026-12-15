@@ -6,3 +6,6 @@ android/signing/
 
 # 테스트 도구(node_modules)는 저장소에 넣지 않습니다.
 node_modules/
+
+# 테스트 설치가 만든 잠금 파일은 저장소에 넣지 않습니다.
+package-lock.json
