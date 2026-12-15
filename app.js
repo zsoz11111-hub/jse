@@ -601,7 +601,9 @@ function refreshTripDetail(){
 /* 공통 정보(비행기·숙소·교통편 + 전체 메모) 카드 */
 function tripCommonCard(trip){
   const sec=document.createElement("section");sec.className="trip-common";
-  const h=document.createElement("h3");h.textContent="공통 정보";sec.append(h);
+  const h=document.createElement("h3");h.textContent="공통 정보";
+  const cap=document.createElement("p");cap.className="trip-cell-caption";cap.textContent="① 내가 적는 칸";
+  sec.append(h,cap);
   if(state.tripInfoSqlNeed||state.tripCostSqlNeed){
     const hint=document.createElement("p");hint.className="trip-sql-hint";hint.textContent=state.tripInfoSqlNeed?TRIP_INFO_SQL_HINT:TRIP_COST_SQL_HINT;sec.append(hint);
   }
@@ -619,6 +621,51 @@ function tripCommonCard(trip){
   memoLabel.append(memo);sec.append(memoLabel);
   const save=document.createElement("button");save.type="button";save.className="secondary-button";save.textContent="공통 정보 저장";
   save.onclick=()=>saveTripCommon(trip.id,save);sec.append(save);
+  return sec;
+}
+/* ── 여행 상세 위쪽 두 번째 칸: 피클이 정리한 정보 ───────────────────────────
+   피클이 travel_plans.pickle_notes 에 정리해 둔 글을 그대로 보여 줍니다.
+   - 줄바꿈은 white-space:pre-wrap 으로 살립니다.
+   - http(s) 주소는 눌러서 지도·가게 페이지를 바로 열 수 있게 <a> 로 만듭니다.
+   - 저장된 글은 textContent 로만 넣습니다(HTML 로 해석하지 않음).
+     그래서 글이 <script> 나 onclick 같은 걸 담고 있어도 실행되지 않고 글자로만 보입니다.
+   - pickle_notes 컬럼이 아직 없는 DB(setup_v13.sql 미적용)에서도 값이 비어 있을 뿐이라
+     화면은 그대로 뜨고, 안내 문구만 보입니다. */
+const TRIP_PICKLE_EMPTY="아직 피클이 정리한 정보가 없어요. 공항 이동편, 숙소 주변 맛집, 일정 등을 물어보면 여기에 채워집니다.";
+/* http/https 주소만 링크로 만듭니다. javascript: 같은 다른 스킴은 글자로 남습니다. */
+const TRIP_URL_PATTERN=/https?:\/\/[^\s<>"'`]+/gi;
+/* 주소 끝에 붙은 마침표·괄호는 링크에서 뺍니다. (예: "...지도)." 처럼 문장 끝에 붙은 경우) */
+function tripLinkHref(url){return String(url).replace(/[.,;:!?)\]}>'"]+$/,"")}
+/* 글을 [글자]·[링크] 조각으로 나눕니다. */
+function tripNoteParts(text){
+  const src=String(text==null?"":text),parts=[];let last=0;
+  src.replace(TRIP_URL_PATTERN,(match,offset)=>{
+    const href=tripLinkHref(match);
+    if(offset>last)parts.push({text:src.slice(last,offset)});
+    if(href)parts.push({text:match.slice(0,href.length),href});
+    else parts.push({text:match});
+    if(href&&href.length<match.length)parts.push({text:match.slice(href.length)});
+    last=offset+match.length;
+    return match;
+  });
+  if(last<src.length)parts.push({text:src.slice(last)});
+  return parts;
+}
+function tripPickleBody(notes){
+  const box=document.createElement("div");box.className="trip-pickle-body";
+  const text=String(notes==null?"":notes).trim();
+  if(!text){const empty=document.createElement("p");empty.className="trip-pickle-empty";empty.textContent=TRIP_PICKLE_EMPTY;box.append(empty);return box}
+  tripNoteParts(text).forEach(part=>{
+    if(!part.href){box.append(document.createTextNode(part.text));return}
+    const a=document.createElement("a");a.setAttribute("href",part.href);a.textContent=part.text;a.target="_blank";a.rel="noopener noreferrer";box.append(a);
+  });
+  return box;
+}
+function tripPickleCard(trip){
+  const sec=document.createElement("section");sec.className="trip-pickle-notes";
+  const h=document.createElement("h3");h.textContent="피클 정리 정보";
+  const cap=document.createElement("p");cap.className="trip-cell-caption";cap.textContent="② 피클이 채우는 칸";
+  sec.append(h,cap,tripPickleBody(trip?trip.pickle_notes:null));
   return sec;
 }
 async function saveTripCommon(tripId,btn){
@@ -673,7 +720,10 @@ function renderTripDetail(){
   const meta=document.createElement("p");meta.className="trip-detail-meta";
   meta.textContent=[fmtDate(trip.start_date),fmtDate(trip.end_date)].filter(Boolean).join(" ~ ")||"날짜 없음";
   if(dates.length)meta.textContent+=` · ${dates.length}일`;
-  head.append(meta,tripCommonCard(trip));
+  /* 맨 위 두 칸: ① 내가 적는 칸(공통 정보) ② 피클이 채우는 칸(피클 정리 정보) */
+  const pair=document.createElement("div");pair.className="trip-top-pair";
+  pair.append(tripCommonCard(trip),tripPickleCard(trip));
+  head.append(meta,pair);
   const total=document.createElement("div");total.className="trip-total-card";
   total.innerHTML="<span>여행 전체 지출</span><strong></strong><small></small>";
   // 공통 경비(비행기·숙소·교통편)는 travel_plans 컬럼에서, 일별 지출은 trip_cost_key 가 없는

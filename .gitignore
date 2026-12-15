@@ -3,3 +3,6 @@ android/app/jse.keystore
 
 # 서명 키 파일은 저장소에 넣지 않습니다 (워크플로가 Secrets 에서 풀어 android/app/jse.keystore 로 둡니다).
 android/signing/
+
+# 테스트 도구(node_modules)는 저장소에 넣지 않습니다.
+node_modules/

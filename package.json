@@ -1,0 +1,12 @@
+{
+  "name": "jse",
+  "private": true,
+  "version": "15.0.0",
+  "description": "가계부 확장(jse) 화면 테스트 — 앱 자체는 정적 파일(index.html·app.js)입니다.",
+  "scripts": {
+    "test": "node tests/trip-pickle-notes.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^22.1.0"
+  }
+}

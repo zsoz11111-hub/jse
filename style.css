@@ -469,6 +469,17 @@ button.trip-day-head{width:100%;padding:0;border:0;background:transparent;color:
 .trip-total-card strong{display:block;margin:5px 0 3px;font-size:26px}
 .trip-total-card small{opacity:.85;font-size:12px}
 .trip-sql-hint{margin:0;padding:13px 15px;border:1px solid #f0dcc0;border-radius:14px;background:#fffaf0;color:#8a6a3a;font-size:13px;line-height:1.55}
+/* V39 여행 상세 맨 위 두 칸: ① 내가 적는 칸(공통 정보) ② 피클이 채우는 칸(피클 정리 정보).
+   폰 화면(다이얼로그 폭 580px 이하)에서는 두 칸을 위아래로 두고, 넓은 화면에서만 옆으로 놓습니다. */
+.trip-top-pair{display:grid;gap:12px;align-items:start}
+@media(min-width:700px){.trip-top-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.trip-top-pair .trip-common{margin-top:0}
+.trip-cell-caption{margin:-5px 0 10px;color:#a89aa0;font-size:12px;font-weight:600;letter-spacing:.01em}
+.trip-pickle-notes{padding:14px;border:1px solid #efe3e5;border-radius:18px;background:#fbf7f7}
+.trip-pickle-notes h3{margin:0 0 10px;font-size:15px;color:#5d474c}
+.trip-pickle-body{white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;color:#5b4a4f;font-size:13.5px;line-height:1.7}
+.trip-pickle-body a{color:#9c5f6b;font-weight:700;text-decoration:underline}
+.trip-pickle-empty{margin:0;color:#a2909a;font-size:13px;line-height:1.6}
 .trip-day{padding:14px;border:1px solid #eee1e3;border-radius:18px;background:#fff}
 .trip-day-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .trip-day-head strong{font-size:16px;color:#5d474c}

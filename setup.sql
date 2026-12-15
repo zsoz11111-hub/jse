@@ -1,7 +1,8 @@
 -- 우리 둘 통합 설정 (V22: 로그인 보안 + 휴지통 + 폰 캘린더 가져오기 + 여행 상세 + 여행 공통정보 + 여행 공통 금액)
 -- setup_v4 / v5 / v7 을 대체합니다. 여러 번 실행해도 기존 데이터는 그대로 유지됩니다.
 -- v9(폰 캘린더)는 6번, v10(여행 상세)은 1번 테이블 정의와 3·4번 목록에, v11(여행 공통정보)과
--- v12(여행 공통 금액·가계부 연동)은 1번 테이블 정의와 8·9번에 함께 들어 있습니다.
+-- v12(여행 공통 금액·가계부 연동)은 1번 테이블 정의와 8·9번에, v13(여행 상세 피클 칸·피클 쓰기 함수)은
+-- 1번 테이블 정의와 10번에 함께 들어 있습니다.
 -- 가계부 앱이 쓰는 테이블 9개만 다루며, legacy_diary_* 테이블은 건드리지 않습니다.
 -- 실행 전: Authentication > Users 에서 공용 계정을 만들고, 새 가입 허용을 꺼두세요.
 
@@ -226,5 +227,117 @@ alter table public.travel_plans
 -- 일별 지출은 trip_cost_key 가 null 이고 Postgres 에서 null 은 서로 다르므로 여러 건이 공존합니다.
 create unique index if not exists couple_items_trip_cost_key
   on public.couple_items(trip_id, trip_cost_key);
+
+notify pgrst, 'reload schema';
+
+-- 10) 여행 상세 두 번째 칸 + 피클 쓰기 함수 (setup_v13.sql 과 같은 내용) ---------------
+-- travel_plans.pickle_notes 는 여행 상세 맨 위 두 번째 칸에 그대로 보이는 글이고,
+-- upsert_*_by_pickle / upsert_trip_pickle_notes 는 private.app_secrets 의
+-- 'pickle_travel_write' 키를 확인한 뒤에만 쓰는 함수입니다.
+-- 키 값은 이 파일(공개 저장소)에 넣지 말고 SQL 편집기에서 따로 넣으세요:
+--   insert into private.app_secrets(name, value) values ('pickle_travel_write', '<48자리_키>')
+--     on conflict(name) do update set value = excluded.value;
+alter table public.travel_plans
+  add column if not exists pickle_notes text;
+
+create or replace function private.pickle_key_ok(p_key text)
+returns boolean language sql stable security definer set search_path = public, private as $$
+  select p_key is not null and length(p_key) >= 32
+         and exists (select 1 from private.app_secrets where name = 'pickle_travel_write' and value = p_key);
+$$;
+revoke all on function private.pickle_key_ok(text) from public;
+
+create or replace function public.upsert_trip_pickle_notes(p_key text, p_trip_id bigint, p_notes text)
+returns jsonb language plpgsql security definer set search_path = public, private as $$
+declare v_id bigint;
+begin
+  if not private.pickle_key_ok(p_key) then
+    return jsonb_build_object('ok', false, 'error', 'unauthorized');
+  end if;
+  if p_trip_id is null then
+    return jsonb_build_object('ok', false, 'error', 'trip_id_required');
+  end if;
+  update public.travel_plans
+     set pickle_notes = nullif(btrim(coalesce(p_notes, '')), '')
+   where id = p_trip_id and deleted_at is null
+  returning id into v_id;
+  if v_id is null then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'trip_id', p_trip_id);
+  end if;
+  return jsonb_build_object('ok', true, 'trip_id', v_id);
+end $$;
+
+create or replace function public.upsert_trip_by_pickle(
+  p_key text,
+  p_trip_id bigint default null,
+  p_title text default null,
+  p_start_date date default null,
+  p_end_date date default null,
+  p_memo text default null,
+  p_flight_info text default null,
+  p_lodging_info text default null,
+  p_transport_info text default null,
+  p_pickle_notes text default null
+) returns jsonb language plpgsql security definer set search_path = public, private as $$
+declare v_id bigint; v_title text;
+begin
+  if not private.pickle_key_ok(p_key) then
+    return jsonb_build_object('ok', false, 'error', 'unauthorized');
+  end if;
+  if p_trip_id is null then
+    v_title := nullif(btrim(coalesce(p_title, '')), '');
+    if v_title is null then
+      return jsonb_build_object('ok', false, 'error', 'title_required');
+    end if;
+    insert into public.travel_plans(title, start_date, end_date, memo, flight_info, lodging_info, transport_info, pickle_notes, writer)
+    values (v_title, p_start_date, p_end_date, p_memo, p_flight_info, p_lodging_info, p_transport_info,
+            nullif(btrim(coalesce(p_pickle_notes, '')), ''), '피클')
+    returning id into v_id;
+    return jsonb_build_object('ok', true, 'trip_id', v_id, 'created', true);
+  end if;
+  update public.travel_plans set
+    title          = coalesce(nullif(btrim(coalesce(p_title, '')), ''), title),
+    start_date     = coalesce(p_start_date, start_date),
+    end_date       = coalesce(p_end_date, end_date),
+    memo           = case when p_memo           is null then memo           else nullif(btrim(p_memo), '') end,
+    flight_info    = case when p_flight_info    is null then flight_info    else nullif(btrim(p_flight_info), '') end,
+    lodging_info   = case when p_lodging_info   is null then lodging_info   else nullif(btrim(p_lodging_info), '') end,
+    transport_info = case when p_transport_info is null then transport_info else nullif(btrim(p_transport_info), '') end,
+    pickle_notes   = case when p_pickle_notes   is null then pickle_notes   else nullif(btrim(p_pickle_notes), '') end
+  where id = p_trip_id and deleted_at is null
+  returning id into v_id;
+  if v_id is null then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'trip_id', p_trip_id);
+  end if;
+  return jsonb_build_object('ok', true, 'trip_id', v_id, 'created', false);
+end $$;
+
+create or replace function public.upsert_trip_day_by_pickle(p_key text, p_trip_id bigint, p_day_date date, p_memo text)
+returns jsonb language plpgsql security definer set search_path = public, private as $$
+declare v_id bigint;
+begin
+  if not private.pickle_key_ok(p_key) then
+    return jsonb_build_object('ok', false, 'error', 'unauthorized');
+  end if;
+  if p_trip_id is null or p_day_date is null then
+    return jsonb_build_object('ok', false, 'error', 'trip_id_and_date_required');
+  end if;
+  if not exists (select 1 from public.travel_plans where id = p_trip_id and deleted_at is null) then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'trip_id', p_trip_id);
+  end if;
+  insert into public.travel_day_plans(trip_id, day_date, memo, writer, deleted_at)
+  values (p_trip_id, p_day_date, nullif(btrim(coalesce(p_memo, '')), ''), '피클', null)
+  on conflict (trip_id, day_date) do update
+    set memo = excluded.memo, writer = excluded.writer, deleted_at = null
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'trip_id', p_trip_id, 'day_date', p_day_date, 'id', v_id);
+end $$;
+
+revoke all on function public.upsert_trip_pickle_notes(text,bigint,text) from public;
+revoke all on function public.upsert_trip_by_pickle(text,bigint,text,date,date,text,text,text,text,text) from public;
+revoke all on function public.upsert_trip_day_by_pickle(text,bigint,date,text) from public;
+grant execute on function public.upsert_trip_pickle_notes(text,bigint,text) to anon, authenticated;
+grant execute on function public.upsert_trip_by_pickle(text,bigint,text,date,date,text,text,text,text,text) to anon, authenticated;
+grant execute on function public.upsert_trip_day_by_pickle(text,bigint,date,text) to anon, authenticated;
 
 notify pgrst, 'reload schema';
