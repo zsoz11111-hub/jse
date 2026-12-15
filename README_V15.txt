@@ -22,7 +22,7 @@
    그 아래 '여행 전체 지출', '일자별 일정·지출' 은 예전과 같습니다.
 
 3. 캐시
-   index.html 의 style.css/app.js 에 ?v=39, service-worker 캐시 our-couple-v39-trip-pickle.
+   index.html 의 style.css/app.js 에 ?v=40, service-worker 캐시 our-couple-v40-trip-pickle.
    APK 재빌드는 필요 없습니다(android/** 변경 없음). 앱을 완전히 껐다 켜면 새 화면이 뜹니다.
 
 4. 피클이 쓰는 방법(진성님이 시키면 피클이 REST 로 넣습니다)
