@@ -1,7 +1,7 @@
 const cfg=window.APP_CONFIG;
 const sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_PUBLISHABLE_KEY);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7),dayPlans:[],dayPlansError:null,tripDetailId:null,tripRecommendId:null,tripSqlChecked:false,tripSqlNeed:false,tripInfoSqlChecked:false,tripInfoSqlNeed:false,tripCostSqlChecked:false,tripCostSqlNeed:false,tripDaysOpen:false,tripDayDraft:{},tripDayCollapsed:new Set()};
+const state={profile:localStorage.getItem("couple_profile"),settings:{id:1,partner_one:"진성",partner_two:"성은"},shopping:[],trips:[],records:[],schedules:[],scheduleCategories:[],expenseCategories:[],scheduleFilter:"전체",categoryMode:null,calendarItem:null,calendarButton:null,scheduleViewMode:"calendar",calendarCursor:new Date(),selectedCalendarDate:null,moneyViewMode:"list",deviceEvents:[],importSig:"",lastImport:0,moneySummaryMonth:iso().slice(0,7),dayPlans:[],dayPlansError:null,tripDetailId:null,tripDetailTab:"edit",tripSqlChecked:false,tripSqlNeed:false,tripInfoSqlChecked:false,tripInfoSqlNeed:false,tripCostSqlChecked:false,tripCostSqlNeed:false,tripDaysOpen:false,tripDayDraft:{},tripDayCollapsed:new Set()};
 const els={profileScreen:$("#profileScreen"),app:$("#app"),toast:$("#toast"),oneName:$("#profileOneName"),twoName:$("#profileTwoName"),today:$("#todayText"),pageTitle:$("#pageTitle"),welcome:$("#welcomeName"),shoppingCount:$("#shoppingCount"),tripCount:$("#tripCount"),scheduleCount:$("#scheduleCount"),homeExpenseTotal:$("#homeExpenseTotal"),homeSchedules:$("#homeSchedules"),homeTrips:$("#homeTrips"),shoppingList:$("#shoppingList"),tripList:$("#tripList"),scheduleList:$("#scheduleList"),pastScheduleList:$("#pastScheduleList"),scheduleFilters:$("#scheduleFilters"),scheduleCalendar:$("#scheduleCalendar"),calendarDayEvents:$("#calendarDayEvents"),currentProfile:$("#currentProfileText"),moneyWriter:$("#moneyWriter"),moneyList:$("#moneyList"),monthExpenseTotal:$("#monthExpenseTotal"),monthExpenseCount:$("#monthExpenseCount"),moneyCategorySummary:$("#moneyCategorySummary"),moneyWriterSummary:$("#moneyWriterSummary")};
 function toast(msg){els.toast.textContent=msg;els.toast.hidden=false;clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>els.toast.hidden=true,2500)}
 function iso(d=new Date()){return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
@@ -214,7 +214,7 @@ function renderAll(){
   fillCategorySelects();
   const now=new Date(), monthlyExpenses=state.records.filter(x=>{if(x.category!=="가계부"||x.amount==null)return false;const d=x.event_date?new Date(x.event_date+"T00:00:00"):new Date(x.created_at);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});const monthlyTotal=monthlyExpenses.reduce((sum,x)=>sum+Number(x.amount||0),0);const all=unifiedSchedules();
   els.shoppingCount.textContent=state.shopping.filter(x=>!x.completed).length;els.tripCount.textContent=state.trips.filter(x=>!x.end_date||x.end_date>=iso()).length;els.scheduleCount.textContent=all.filter(x=>(x.end_date||x.start_date)>=iso()).length;els.homeExpenseTotal.textContent=money(monthlyTotal);els.monthExpenseTotal.textContent=money(monthlyTotal);els.monthExpenseCount.textContent=`${monthlyExpenses.length}건`;
-  renderMini(els.homeSchedules,all.filter(x=>(x.end_date||x.start_date)>=iso()).slice(0,4).map(x=>({title:x.title,meta:`${fmtDate(x.start_date)} · ${x.category||"미분류"} · ${x.target_person||x.writer||"모두"}`})),"다가오는 일정이 없습니다.");renderMini(els.homeTrips,state.trips.filter(x=>!x.end_date||x.end_date>=iso()).slice(0,3).map(x=>({title:x.title,meta:[fmtDate(x.start_date),fmtDate(x.end_date)].filter(Boolean).join(" ~ ")})),"예정된 여행이 없습니다.");renderShopping();renderTrips();renderSchedules();renderMoney(state.records.filter(x=>x.category==="가계부"&&x.amount!=null));renderParking();renderDeviceCalendarPanel();refreshTripDetail();refreshTripRecommend();
+  renderMini(els.homeSchedules,all.filter(x=>(x.end_date||x.start_date)>=iso()).slice(0,4).map(x=>({title:x.title,meta:`${fmtDate(x.start_date)} · ${x.category||"미분류"} · ${x.target_person||x.writer||"모두"}`})),"다가오는 일정이 없습니다.");renderMini(els.homeTrips,state.trips.filter(x=>!x.end_date||x.end_date>=iso()).slice(0,3).map(x=>({title:x.title,meta:[fmtDate(x.start_date),fmtDate(x.end_date)].filter(Boolean).join(" ~ ")})),"예정된 여행이 없습니다.");renderShopping();renderTrips();renderSchedules();renderMoney(state.records.filter(x=>x.category==="가계부"&&x.amount!=null));renderParking();renderDeviceCalendarPanel();refreshTripDetail();
 }
 function fillScheduleTargetSelect(selected){const el=$("#scheduleTarget");if(!el)return;const keep=selected||el.value||currentName();el.innerHTML="";[state.settings.partner_one,state.settings.partner_two,"모두"].forEach(n=>el.add(new Option(n,n)));el.value=[...el.options].some(o=>o.value===keep)?keep:currentName()}
 function fillCategorySelects(){const sc=$("#scheduleCategory"),mc=$("#moneyCategory");const sv=sc.value,mv=mc.value;sc.innerHTML="";mc.innerHTML="";(state.scheduleCategories.length?state.scheduleCategories:[{name:"미분류"}]).forEach(c=>sc.add(new Option(c.name,c.name)));(state.expenseCategories.length?state.expenseCategories:[{name:"기타"}]).forEach(c=>mc.add(new Option(c.name,c.name)));if([...sc.options].some(o=>o.value===sv))sc.value=sv;if([...mc.options].some(o=>o.value===mv))mc.value=mv;const mf=document.querySelector("#moneyCategoryFilter");if(mf){const keep=mf.value;mf.innerHTML='<option value="all">전체 카테고리</option>';(state.expenseCategories.length?state.expenseCategories:[]).forEach(c=>mf.add(new Option(c.name,c.name)));if([...mf.options].some(o=>o.value===keep))mf.value=keep}}
@@ -445,15 +445,13 @@ function renderTrips(){
     card.append(title,meta);
     if(info.length){const line=document.createElement("div");line.className="trip-card-info";line.textContent=info.map(([icon,v,c])=>[icon,String(v||"").split("\n")[0],Number(c||0)>0?`(${money(c)})`:""].filter(Boolean).join(" ")).join(" · ");card.append(line)}
     card.append(memo);
-    /* 카드 아래 버튼 두 개: 왼쪽 '일정 및 지출'(여행 상세), 오른쪽 '추천 정보'(피클이 정리한 정보). */
-    const open=document.createElement("button");open.type="button";open.className="trip-open-button";open.textContent="일정 및 지출";open.setAttribute("aria-label",`${x.title} 일정 및 지출 보기`);open.onclick=e=>{e.stopPropagation();openTripDetail(x)};
-    const recommend=document.createElement("button");recommend.type="button";recommend.className="trip-open-button trip-recommend-button";recommend.textContent="추천 정보";recommend.setAttribute("aria-label",`${x.title} 추천 정보 보기`);recommend.onclick=e=>{e.stopPropagation();openTripRecommend(x)};
-    const buttons=document.createElement("div");buttons.className="trip-card-buttons";buttons.onclick=e=>e.stopPropagation();buttons.append(open,recommend);
+    /* 카드에서는 단일 진입 버튼 하나만. '입력 및 지출' / '정보 추천' 전환은 여행 상세 안 맨 위에 있습니다. */
+    const open=document.createElement("button");open.type="button";open.className="trip-open-button";open.textContent="일정 및 지출";open.setAttribute("aria-label",`${x.title} 상세 보기`);open.onclick=e=>{e.stopPropagation();openTripDetail(x)};
     const actions=document.createElement("div");actions.className="card-actions";actions.onclick=e=>e.stopPropagation();
     const cal=calendarButton({...x,source:"travel",category:"여행",all_day:true});const edit=editButton(()=>editTrip(x));
     const del=document.createElement("button");del.className="delete-button";del.textContent="삭제";del.onclick=()=>removeRow("travel_plans",x.id,"여행 계획을 삭제할까요?");
     actions.append(cal,edit,del);
-    card.append(buttons,actions);card.onclick=()=>openTripDetail(x);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTripDetail(x)}};els.tripList.append(card)})
+    card.append(open,actions);card.onclick=()=>openTripDetail(x);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTripDetail(x)}};els.tripList.append(card)})
 }
 /* ── 여행 상세: 일자별 메모와 지출 ─────────────────────────────────────────────
    지출은 가계부와 같은 couple_items 한 곳에만 저장합니다(category:'가계부', trip_id:여행).
@@ -589,7 +587,7 @@ async function checkTripSql(){
 async function openTripDetail(trip){
   const dlg=$("#tripDetailDialog");if(!dlg)return;
   if(String(state.tripDetailId)!==String(trip.id))state.tripDayCollapsed=new Set();
-  state.tripDetailId=trip.id;$("#tripDetailTitle").textContent=trip.title;
+  state.tripDetailId=trip.id;state.tripDetailTab="edit";$("#tripDetailTitle").textContent=trip.title;
   $("#tripDetailBody").innerHTML='<div class="empty">불러오는 중…</div>';
   if(!dlg.open)dlg.showModal();
   await checkTripSql();await checkTripInfoSql();await checkTripCostSql();syncTripInfoForm();renderTripDetail();
@@ -664,27 +662,20 @@ function tripPickleBody(notes){
   });
   return box;
 }
-/* ── 추천 정보 전용 화면 ─────────────────────────────────────────────────────
-   여행 카드 오른쪽 '추천 정보' 버튼으로 따로 열리는 화면입니다. 여행 상세(일정 및 지출)와
-   섞이지 않게, 피클이 travel_plans.pickle_notes 에 정리해 둔 글만 보여 줍니다.
-   글이 길어도 화면 폭을 넘지 않게 CSS(.trip-pickle-body)에서 줄바꿈을 강제합니다. */
-function openTripRecommend(trip){
-  const dlg=$("#tripRecommendDialog"),body=$("#tripRecommendBody");if(!dlg||!body)return;
-  const t=tripById(trip&&trip.id)||trip||null;
-  state.tripRecommendId=t&&t.id!=null?t.id:null;
-  const title=$("#tripRecommendTitle");if(title)title.textContent=t?`${t.title} · 추천 정보`:"추천 정보";
-  body.innerHTML="";
-  const meta=document.createElement("p");meta.className="trip-recommend-meta";
-  meta.textContent=[t?[fmtDate(t.start_date),fmtDate(t.end_date)].filter(Boolean).join(" ~ "):"","피클이 정리한 공항 이동·맛집·일정"].filter(Boolean).join(" · ");
-  const box=document.createElement("section");box.className="trip-pickle-notes";
-  box.append(tripPickleBody(t?t.pickle_notes:null));
-  body.append(meta,box);
-  if(!dlg.open)dlg.showModal();
-}
-/* 실시간 반영으로 여행 정보가 바뀌면, 열려 있는 추천 정보 화면도 다시 그립니다. (읽기 전용) */
-function refreshTripRecommend(){
-  const dlg=$("#tripRecommendDialog");if(!dlg||!dlg.open||state.tripRecommendId==null)return;
-  const t=tripById(state.tripRecommendId);if(t)openTripRecommend(t);
+/* ── 여행 상세 맨 위 전환 탭(입력 및 지출 / 정보 추천) ─────────────────────
+   같은 여행 상세 화면 안에서 모달을 닫지 않고 내용만 바꿉니다.
+   탭 상태는 state.tripDetailTab("edit" | "recommend")에 두고, 여행을 새로 열 때는
+   openTripDetail 에서 "edit" 으로 되돌립니다. 실시간 갱신(refreshTripDetail)은 현재 탭을 유지합니다. */
+function tripTabBar(active){
+  const bar=document.createElement("div");bar.className="trip-tabs";bar.setAttribute("role","tablist");bar.setAttribute("aria-label","여행 상세 보기");
+  [["edit","입력 및 지출"],["recommend","정보 추천"]].forEach(([key,label])=>{
+    const on=active===key;
+    const btn=document.createElement("button");btn.type="button";btn.className="trip-tab"+(on?" active":"");btn.dataset.tripTab=key;
+    btn.setAttribute("role","tab");btn.setAttribute("aria-selected",on?"true":"false");btn.textContent=label;
+    btn.onclick=()=>{if(state.tripDetailTab===key)return;state.tripDetailTab=key;renderTripDetail()};
+    bar.append(btn);
+  });
+  return bar;
 }
 async function saveTripCommon(tripId,btn){
   const trip=tripById(tripId);
@@ -734,16 +725,25 @@ function renderTripDetail(){
   $("#tripDetailTitle").textContent=trip.title;body.innerHTML="";
   const dates=tripDayDates(trip),expenses=tripExpenses(trip),inRange=new Set(dates);
   const outside=dates.length?expenses.filter(x=>!inRange.has(String(moneyDate(x)).slice(0,10))):[];
-  const head=document.createElement("section");head.className="trip-detail-head";
+  const tab=state.tripDetailTab==="recommend"?"recommend":"edit";
   const meta=document.createElement("p");meta.className="trip-detail-meta";
   meta.textContent=[fmtDate(trip.start_date),fmtDate(trip.end_date)].filter(Boolean).join(" ~ ")||"날짜 없음";
   if(dates.length)meta.textContent+=` · ${dates.length}일`;
-  /* 여행 상세는 내가 적는 칸(공통 정보)·지출·Day1~N 만. 피클이 정리한 정보는
-     카드의 '추천 정보' 버튼으로 따로 열리는 화면에서 봅니다. */
+  body.append(tripTabBar(tab));
+  if(tab==="recommend"){
+    /* 정보 추천 탭: 피클이 travel_plans.pickle_notes 에 정리해 둔 글만 보여 줍니다. */
+    meta.textContent+=" · 피클이 정리한 공항 이동·맛집·일정";
+    const notes=document.createElement("section");notes.className="trip-pickle-notes";
+    const nh=document.createElement("h3");nh.textContent="피클 정리 정보";
+    const ncap=document.createElement("p");ncap.className="trip-cell-caption";ncap.textContent="피클이 채우는 칸";
+    notes.append(nh,ncap,tripPickleBody(trip.pickle_notes));
+    body.append(meta,notes);
+    return;
+  }
+  /* 입력 및 지출 탭: 내가 적는 칸(공통 정보)·전체 지출·Day1~N */
+  const head=document.createElement("section");head.className="trip-detail-head";
   const pair=document.createElement("div");pair.className="trip-top-pair";
   pair.append(tripCommonCard(trip));
-  const recommendLink=document.createElement("button");recommendLink.type="button";recommendLink.className="text-button trip-recommend-link";recommendLink.textContent="추천 정보 보기 ›";recommendLink.onclick=()=>openTripRecommend(trip);
-  pair.append(recommendLink);
   head.append(meta,pair);
   const total=document.createElement("div");total.className="trip-total-card";
   total.innerHTML="<span>여행 전체 지출</span><strong></strong><small></small>";
